@@ -6,12 +6,14 @@
 #include <dwmapi.h>
 #include <string>
 #include <regex>
+#include <cstdint>
+#include <cstring>
 #include <WebView2.h>
 using std::wstring;
 static HWND windowHandle=nullptr;
 static ICoreWebView2Controller* controller=nullptr;
 static ICoreWebView2* browser=nullptr;
-static wstring base, start=L"https://ottpro.example/index.html";
+static wstring base, appRoot, start=L"https://ottpro.example/index.html";
 static WINDOWPLACEMENT placement={sizeof(WINDOWPLACEMENT)};
 static bool full=false;
 static void fullscreen(bool on){
@@ -123,7 +125,7 @@ static HRESULT ready(HRESULT result,ICoreWebView2Controller* c){
     if(FAILED(browser->QueryInterface(guid(L"{20d02d59-6df2-42dc-bd06-f98a694b1302}"),(void**)&v4)))
         return report(L"Update the Microsoft Edge WebView2 Runtime to open OTT Pro.");
     EventRegistrationToken token={};
-    bool ok=SUCCEEDED(v4->SetVirtualHostNameToFolderMapping(L"ottpro.example",(base+L"\\web").c_str(),COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY));
+    bool ok=SUCCEEDED(v4->SetVirtualHostNameToFolderMapping(L"ottpro.example",(appRoot+L"\\web").c_str(),COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY));
     ok &= SUCCEEDED(listen<ICoreWebView2NavigationStartingEventHandler>(L"{9adbe429-f36d-432b-9ddc-f8881fbd76e3}",navigate,
         [&](auto cb){return browser->add_NavigationStarting(cb,&token);}));
     ok &= SUCCEEDED(listen<ICoreWebView2NavigationStartingEventHandler>(L"{9adbe429-f36d-432b-9ddc-f8881fbd76e3}",frameNavigation,
@@ -164,6 +166,84 @@ static LRESULT CALLBACK procedure(HWND h,UINT msg,WPARAM w,LPARAM l){
     }
     return DefWindowProcW(h,msg,w,l);
 }
+static void ensureDirs(const wstring& dir){
+    if(dir.empty())return;
+    for(size_t i=0;i<dir.size();i++){
+        if(dir[i]==L'\\' || dir[i]==L'/'){
+            wstring sub=dir.substr(0,i);
+            if(sub.size()>2)CreateDirectoryW(sub.c_str(),nullptr);
+        }
+    }
+    CreateDirectoryW(dir.c_str(),nullptr);
+}
+static bool safeRelPath(const std::string& p){
+    if(p.empty() || p[0]=='/' || p[0]=='\\' || p.find(':')!=std::string::npos)return false;
+    if(p.find('\0')!=std::string::npos || p.find("..")!=std::string::npos)return false;
+    return true;
+}
+static wstring utf8ToWide(const std::string& s){
+    if(s.empty())return L"";
+    int n=MultiByteToWideChar(CP_UTF8,0,s.data(),(int)s.size(),nullptr,0);
+    if(n<=0)return L"";
+    wstring out(n,L'\0');
+    MultiByteToWideChar(CP_UTF8,0,s.data(),(int)s.size(),&out[0],n);
+    return out;
+}
+static bool extractEmbedded(const wstring& dataDir,wstring& outRoot){
+    HRSRC res=FindResourceW(nullptr,MAKEINTRESOURCEW(201),RT_RCDATA);
+    if(!res)return false;
+    HGLOBAL loaded=LoadResource(nullptr,res);
+    if(!loaded)return false;
+    const uint8_t* ptr=static_cast<const uint8_t*>(LockResource(loaded));
+    DWORD total=SizeofResource(nullptr,res);
+    if(!ptr || total<24 || std::memcmp(ptr,"OTTP",4)!=0)return false;
+
+    std::string tag(reinterpret_cast<const char*>(ptr+4),16);
+    wstring root=dataDir+L"\\runtime\\"+utf8ToWide(tag);
+    wstring marker=root+L"\\.ready";
+    if(GetFileAttributesW(marker.c_str())!=INVALID_FILE_ATTRIBUTES &&
+       GetFileAttributesW((root+L"\\WebView2Loader.dll").c_str())!=INVALID_FILE_ATTRIBUTES &&
+       GetFileAttributesW((root+L"\\web\\index.html").c_str())!=INVALID_FILE_ATTRIBUTES){
+        outRoot=root;
+        return true;
+    }
+
+    ensureDirs(root);
+    size_t pos=20;
+    if(pos+4>total)return false;
+    uint32_t count=0;
+    std::memcpy(&count,ptr+pos,4);pos+=4;
+    if(count==0 || count>5000)return false;
+
+    for(uint32_t i=0;i<count;i++){
+        if(pos+12>total)return false;
+        uint32_t pathLen=0;uint64_t dataLen=0;
+        std::memcpy(&pathLen,ptr+pos,4);pos+=4;
+        std::memcpy(&dataLen,ptr+pos,8);pos+=8;
+        if(pathLen==0 || pathLen>1024 || pos+pathLen>total)return false;
+        std::string rel(reinterpret_cast<const char*>(ptr+pos),pathLen);pos+=pathLen;
+        if(dataLen>total-pos || !safeRelPath(rel))return false;
+        for(char& ch:rel)if(ch=='/')ch='\\';
+        wstring fullPath=root+L"\\"+utf8ToWide(rel);
+        size_t slash=fullPath.find_last_of(L'\\');
+        if(slash!=wstring::npos)ensureDirs(fullPath.substr(0,slash));
+        HANDLE fh=CreateFileW(fullPath.c_str(),GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
+        if(fh==INVALID_HANDLE_VALUE)return false;
+        DWORD remaining=(DWORD)dataLen;
+        const uint8_t* src=ptr+pos;
+        while(remaining>0){
+            DWORD written=0;
+            if(!WriteFile(fh,src,remaining,&written,nullptr) || written==0){CloseHandle(fh);return false;}
+            src+=written;remaining-=written;
+        }
+        CloseHandle(fh);
+        pos+=(size_t)dataLen;
+    }
+    HANDLE mf=CreateFileW(marker.c_str(),GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(mf!=INVALID_HANDLE_VALUE)CloseHandle(mf);
+    outRoot=root;
+    return true;
+}
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show){
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -179,20 +259,27 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show){
     if(!windowHandle)return 2;
     BOOL dark=TRUE;DwmSetWindowAttribute(windowHandle,20,&dark,sizeof(dark));
     ShowWindow(windowHandle,show==SW_SHOWNORMAL?SW_SHOWMAXIMIZED:show);
-    auto dll=LoadLibraryExW((base+L"\\WebView2Loader.dll").c_str(),nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32|LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR);
+
+    PWSTR path=nullptr;
+    if(FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&path)))return 3;
+    wstring oldData=wstring(path)+L"\\VelaMovies";
+    wstring data=wstring(path)+L"\\OTTPro";
+    CoTaskMemFree(path);
+    if(GetFileAttributesW(data.c_str())==INVALID_FILE_ATTRIBUTES &&
+       GetFileAttributesW(oldData.c_str())!=INVALID_FILE_ATTRIBUTES){
+        MoveFileW(oldData.c_str(),data.c_str());
+    }
+    ensureDirs(data);
+
+    // Prefer the embedded standalone bundle; fall back to side-by-side files for dev builds.
+    appRoot=base;
+    if(!extractEmbedded(data,appRoot))appRoot=base;
+
+    auto dll=LoadLibraryExW((appRoot+L"\\WebView2Loader.dll").c_str(),nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32|LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR);
     auto create=dll?reinterpret_cast<decltype(&CreateCoreWebView2EnvironmentWithOptions)>(GetProcAddress(dll,"CreateCoreWebView2EnvironmentWithOptions")):nullptr;
-    if(!create||GetFileAttributesW((base+L"\\web\\index.html").c_str())==INVALID_FILE_ATTRIBUTES)
-        report(L"Extract the entire ZIP. Keep the web folder and WebView2Loader.dll next to OTT-Pro.exe.");
+    if(!create||GetFileAttributesW((appRoot+L"\\web\\index.html").c_str())==INVALID_FILE_ATTRIBUTES)
+        report(L"Could not unpack OTT Pro runtime files. Please re-download OTT-Pro.exe.");
     else{
-        PWSTR path=nullptr;
-        if(FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&path)))return 3;
-        wstring oldData=wstring(path)+L"\\VelaMovies";
-        wstring data=wstring(path)+L"\\OTTPro";
-        CoTaskMemFree(path);
-        if(GetFileAttributesW(data.c_str())==INVALID_FILE_ATTRIBUTES &&
-           GetFileAttributesW(oldData.c_str())!=INVALID_FILE_ATTRIBUTES){
-            MoveFileW(oldData.c_str(),data.c_str());
-        }
         auto hr=listen<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             L"{4e8a3389-c9d8-4bd2-b6b5-124fee6cc14d}",environment,
             [&](auto cb){return create(nullptr,data.c_str(),nullptr,cb);});
