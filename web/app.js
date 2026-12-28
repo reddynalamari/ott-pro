@@ -568,7 +568,7 @@ function navigate(to, reset = true) {
     html =
       '<form id="searchform"><div class="searchfield">' +
       icon('search') +
-      '<input type="search" maxlength="90" autocomplete="off" placeholder="Movies, shows, IPTV channels or IMDb ID" aria-label="Search movies, shows, IPTV channels or IMDb ID" id="query"></div></form><div id="recent"></div><div id="results"></div>';
+      '<input type="search" maxlength="90" autocomplete="off" placeholder="Movies, shows, IPTV channels or IMDb ID" aria-label="Search movies, shows, IPTV channels or IMDb ID" id="query"></div></form><div id="recent"></div><div id="searchGenres" class="chips"></div><div id="results"></div>';
   if (page === 'saved')
     html =
       '<h1>My List</h1>' +
@@ -601,6 +601,7 @@ function navigate(to, reset = true) {
   if ($('#feature')) displaySlide(0);
   else $('#ambient').style.backgroundImage = 'url("' + artwork(ranking()[0]) + '")';
   if (page === 'search') {
+    genre = '';
     drawRecent();
     searchResults();
     $('#query').focus({ preventScroll: true });
@@ -900,7 +901,7 @@ async function act(button) {
     action = button.dataset.act;
   if (a === 'ch') return IPTV.action(v, button);
   if (a === 'sp') return Sports.action(button.dataset.act.slice(3));
-  if (a === 'lib') return Library.action(v, button);
+  if (a === 'lib') return Library.action(action.slice(4), button);
   if (page === 'setup' && step === 0 && $('#name')) draft.name = $('#name').value;
   if (a === 'preferred' && draft && Object.hasOwn(Players.providers, v)) {
     draft.online = { ...draft.online, provider: v };

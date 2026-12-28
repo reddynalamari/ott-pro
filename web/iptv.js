@@ -44,6 +44,8 @@ const IPTV = (() => {
   let all = [],
     shown = [],
     category = 'fav',
+    selectedGenre = '',
+    genreList = [],
     term = '',
     pendingTerm = '',
     counts = [],
@@ -166,10 +168,11 @@ const IPTV = (() => {
     icon('search') +
     '<input id="channelSearch" type="search" placeholder="Search channels" aria-label="Search channels" maxlength="70">' +
     tool('ch:refresh', 'refresh', 'Update channels') +
-    '</div></div><div id="groups" class="chips"></div><small id="chStatus" role="status"></small><div id="channelRows"></div>';
+    '</div></div><div id="groups" class="chips"></div><div id="chGenres" class="chips genreChips"></div><small id="chStatus" role="status"></small><div id="channelRows"></div>';
   function mount() {
     term = pendingTerm.trim().toLowerCase();
     pendingTerm = '';
+    selectedGenre = '';
     category = term ? 'all' : favorites().length ? 'fav' : 'all';
     counts = labels.map(() => per);
     paint();
@@ -343,7 +346,9 @@ const IPTV = (() => {
     if (!$('#channelRows')) return;
     const active = document.activeElement?.dataset.act;
     const original =
-      $('#channelRows').contains(document.activeElement) || $('#groups').contains(document.activeElement);
+      $('#channelRows').contains(document.activeElement) ||
+      $('#groups').contains(document.activeElement) ||
+      $('#chGenres')?.contains(document.activeElement);
     const favoritesSet = new Set(favorites());
     $('#groups').innerHTML = groupDefs
       .map((g, i) =>
@@ -354,8 +359,32 @@ const IPTV = (() => {
       category === 'all' ||
       (category === 'fav' && favoritesSet.has(x.id)) ||
       String(x.g) === category;
+    const tabItems = all.filter((x) => inTab(x) && matchesQuery(x, term));
+    // Collect actual genres from this tab sorted by frequency.
+    const gCounts = new Map();
+    for (const x of tabItems) {
+      const g = String(x.group || '').trim();
+      if (!g) continue;
+      gCounts.set(g, (gCounts.get(g) || 0) + 1);
+    }
+    genreList = [...gCounts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 16)
+      .map(([g]) => g);
+    if (selectedGenre && !gCounts.has(selectedGenre)) selectedGenre = '';
+    const gHolder = $('#chGenres');
+    if (gHolder) {
+      gHolder.innerHTML = genreList.length
+        ? btn('ch:genre0', 'All genres', 'chip ' + (!selectedGenre ? 'chosen' : '')) +
+          genreList
+            .map((g, i) =>
+              btn('ch:genre' + (i + 1), esc(g), 'chip ' + (selectedGenre === g ? 'chosen' : '')),
+            )
+            .join('')
+        : '';
+    }
     shown = sortFavFirst(
-      all.filter((x) => inTab(x) && matchesQuery(x, term)),
+      selectedGenre ? tabItems.filter((x) => x.group === selectedGenre) : tabItems,
       favoritesSet,
     );
     $('#chStatus').textContent = busy
@@ -532,6 +561,14 @@ const IPTV = (() => {
     if (v.startsWith('group')) {
       const def = groupDefs[+v.slice(5)];
       if (def) category = def.key;
+      selectedGenre = '';
+      counts = labels.map(() => per);
+      paint();
+      return;
+    }
+    if (v.startsWith('genre')) {
+      const idx = +v.slice(5);
+      selectedGenre = idx === 0 ? '' : genreList[idx - 1] || '';
       counts = labels.map(() => per);
       paint();
       return;

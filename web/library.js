@@ -113,23 +113,39 @@ const Library = (() => {
     if (hadFocus && active)
       focusAt(holder.querySelector('[data-act="' + active + '"]') || holder.querySelector('.station'), true);
   }
+  function drawGenres() {
+    const holder = $('#searchGenres');
+    if (!holder || page !== 'search') return;
+    holder.innerHTML = ['', ...interests]
+      .map((g) =>
+        btn('lib:sgenre:' + g, esc(g || 'All genres'), 'chip ' + (genre === g ? 'chosen' : '')),
+      )
+      .join('');
+  }
   function search() {
     clearTimeout(searchTimer);
+    drawGenres();
     const term = query.trim(),
       q = norm(term),
+      selectedGenre = genre,
       id = ++searchSeq;
     const imdb = /^tt\d{5,12}$/i.test(term);
+    const matchesSelectedGenre = (m) => !selectedGenre || matchesGenre(m, selectedGenre);
     const local = term
-      ? uniqById([...ranking(), ...profile.saved, ...profile.history.map((h) => h.item)]).filter((m) =>
-          imdb ? m.imdbId === q : match(m, q),
+      ? uniqById([...ranking(), ...profile.saved, ...profile.history.map((h) => h.item)]).filter(
+          (m) => (imdb ? m.imdbId === q : match(m, q)) && matchesSelectedGenre(m),
         )
-      : ranking().slice(0, 16);
+      : ranking().filter(matchesSelectedGenre).slice(0, selectedGenre ? 32 : 16);
     function draw(items, note = '') {
       if (page !== 'search' || id !== searchSeq) return;
       const was = document.activeElement?.dataset.act;
       $('#results').innerHTML =
         '<h2>' +
-        (term ? 'Search results' : 'Streaming in India') +
+        (term
+          ? 'Search results' + (selectedGenre ? ' · ' + esc(selectedGenre) : '')
+          : selectedGenre
+            ? esc(selectedGenre) + ' in India'
+            : 'Streaming in India') +
         '</h2>' +
         (note ? '<small class="lookup" role="status">' + esc(note) + '</small>' : '') +
         (!items.length && note ? '' : grid(items)) +
@@ -171,12 +187,14 @@ const Library = (() => {
                 if (m && match(m, q)) items.push(m);
               }
         }
-        items = uniqById([...local, ...items]).sort(
-          (a, b) =>
-            match(b, q) - match(a, q) ||
-            Number(!!(b.back || b.poster)) - Number(!!(a.back || a.poster)) ||
-            (b.popularity || 0) - (a.popularity || 0),
-        );
+        items = uniqById([...local, ...items])
+          .filter(matchesSelectedGenre)
+          .sort(
+            (a, b) =>
+              match(b, q) - match(a, q) ||
+              Number(!!(b.back || b.poster)) - Number(!!(a.back || a.poster)) ||
+              (b.popularity || 0) - (a.popularity || 0),
+          );
         const starts = items.filter((m) => match(m, q) >= 3);
         if (!imdb && starts.length >= 2 && starts.length < items.length) {
           draw(starts);
@@ -523,6 +541,12 @@ const Library = (() => {
   async function action(v) {
     if (/^track\d+$/.test(v)) return Tracks.choose(Number(v.slice(5)));
     if (/^qual\d+$/.test(v)) return Tracks.chooseQuality(Number(v.slice(4)));
+    if (v.startsWith('sgenre:')) {
+      genre = v.slice(7);
+      search();
+      focusAt($('#searchGenres [data-act="lib:sgenre:' + genre + '"]'), true);
+      return;
+    }
     if (v === 'iptvsearch') return IPTV.openWithQuery(query);
     if (v === 'castleft' || v === 'castright') {
       const strip = $('#cast .faces');

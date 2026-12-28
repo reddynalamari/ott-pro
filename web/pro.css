@@ -511,6 +511,15 @@ body.tv .dialog.details {
 .iptv .chips {
   margin: 1.4rem 0 0.7rem;
 }
+.iptv .chips.genreChips,
+#searchGenres {
+  margin: 0.45rem 0 0.9rem;
+}
+#searchGenres .chip,
+.iptv .chips.genreChips .chip {
+  font-size: 0.78rem;
+  padding: 0.42rem 0.82rem;
+}
 .iptv section {
   margin: 1.9rem 0;
 }
