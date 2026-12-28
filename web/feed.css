@@ -1,0 +1,169 @@
+.feedline {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  position: relative;
+  top: 2.04vw;
+  height: 0;
+  gap: 0.5em;
+  color: #ffffffb0;
+  font-weight: 600;
+  font-size: 0.78rem;
+}
+.signal {
+  height: 0.56em;
+  width: 0.56em;
+  border-radius: 50%;
+  background: #87d8be;
+}
+.signal.pending {
+  background: #f7cf86;
+}
+.feedline + .shelf {
+  margin-top: 1.35vw;
+}
+.feedline + .shelf .rowhead {
+  padding-right: 15rem;
+}
+.feedline + .shelf:has(.textbtn) .rowhead {
+  padding-right: 0;
+}
+.feedline:has(+ .shelf .textbtn) {
+  top: 0.85rem;
+  font-size: 0.72em;
+}
+.feedline + .shelf:has(.textbtn) {
+  margin-top: 1.65rem;
+}
+.rating:empty {
+  display: none;
+}
+.imdbMark {
+  display: inline-block;
+  border-radius: 0.2em;
+  background: #f4ca46;
+  color: #161108;
+  font:
+    900 0.82em/1.35 Outfit,
+    sans-serif;
+  padding: 0.02em 0.25em;
+  letter-spacing: -0.038em;
+  vertical-align: 0.06em;
+  text-shadow: none;
+}
+.tmdbLabel {
+  display: inline !important;
+  font-size: 0.73em !important;
+  color: #a9dccf;
+}
+.lookup {
+  margin: 0 0 0.85rem;
+  display: block;
+  color: #d3d2da;
+}
+.featuretext h1,
+.detailpic h1 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.spinning svg {
+  animation: rotateRefresh 1.6s linear infinite;
+}
+@keyframes rotateRefresh {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.playerchoices .chip {
+  font-size: 0.83rem;
+}
+.oproviders {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  border-radius: 1.55rem;
+}
+.osource {
+  font-size: 0.81rem;
+}
+.tv .osource {
+  font-size: 0.89rem;
+}
+@media (max-width: 740px) {
+  .oproviders {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-radius: 1.28rem;
+  }
+  .feedline {
+    top: auto;
+    height: auto;
+    justify-content: flex-start;
+    margin: 0.9rem 0 0;
+  }
+  .feedline + .shelf .rowhead {
+    padding-right: 0;
+  }
+  .feedline + .shelf,
+  .feedline + .shelf:has(.textbtn) {
+    margin-top: 0.6rem;
+  }
+  .feedline:has(+ .shelf .textbtn) {
+    top: 0;
+  }
+  .hero .meta span:nth-child(n + 5) {
+    display: none;
+  }
+  .tile small {
+    font-size: 0.78em;
+  }
+  .mainbar .tools .round {
+    width: 2.48em;
+    height: 2.48em;
+  }
+  .mainbar .brand {
+    font-size: clamp(1.3rem, 6.6vw, 1.72rem);
+  }
+}
+@media (max-width: 365px) {
+  .tile small .rating {
+    display: block;
+    margin: 0 0 0.35em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinning svg {
+    animation: none;
+  }
+}
+
+.wordmark.waitsForArt {
+  display: none;
+}
+.signal.outage {
+  background: #edb45f;
+}
+.moreIMDb {
+  font-size: 0.85em;
+  margin: 0.25rem 0 1.35rem;
+}
+#feature {
+  background: linear-gradient(115deg, #1c2c38, #20201f 62%, #13151c);
+}
+.hero .featuretext .rating:empty + span::before,
+.detailbody .meta .rating:empty + span::before {
+  display: none;
+}
+.tile small .tmdbLabel {
+  margin: 0 0 0 0.1em;
+}
+.preview {
+  background: #fff1;
+}
+@media (min-width: 741px) {
+  .feedline + .shelf .rowhead h2 {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}

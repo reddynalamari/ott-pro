@@ -1,0 +1,68 @@
+# OTT Pro playback
+
+## VidRift audio and quality
+
+Open a movie or show. When VidRift is the default, the app starts a muted, paused menu check for the title or resume episode. Changing season or selecting another episode checks the corresponding episode. Disable this automatic contact in **Settings → Check audio on open**. Known upcoming and cinema-only titles have no online Play button.
+
+- The app queries the [VidRift embed protocol](https://vidrift.net/docs/) and requests each server it reports in sequence. One temporary frame runs at a time. It is removed when the check ends or you leave the card, before any visible player starts.
+- Only a server marked `ready` contributes menu entries. Failed or unconfirmed servers stay out of OTT Pro’s audio list. The provider controls its own menus. A server that worked during discovery can fail later.
+- The audio chips group labelled tracks with resolutions reported by the same server. An unlabeled track stays unlabelled. **Auto** means no fixed resolution was reported. The separate *Spoken in the title* line comes from TMDB. It is not evidence of an available dub.
+- The first matching profile language wins, then the highest reported resolution for that language. For example, Telugu first chooses 1080p Telugu even if English is available in 4K. You can tap another language on the card. This affects the current title check only.
+- If you press Play during discovery, OTT Pro waits briefly for menu responses, up to 5.5 seconds. It asks the visible player for the chosen server, re-reads that server's current track and quality identifiers and requests playback. The player can adapt the effective quality or require a click inside the frame. If no menu is confirmed, use its own controls.
+- VidRift may return an empty audio menu for single-track media, require a click before accepting commands, or change sources. No hidden click is attempted. Server checks use menu messages, without scraping stream URLs. A complete track list and successful playback cannot be guaranteed.
+
+## Controls
+
+The embedded player supplies the visible timeline. The small gear opens playback options, including Change player and Back. Escape or Android Back closes a menu or returns to the app. With the TV remote on the app surface, Left and Right seek, Up and Down open options and OK toggles playback for supported players. Choose Focus video for controls inside a player. Provider or device gesture requirements still apply.
+
+Select the player name on a title for one-time settings. Use **Settings → Default player** for future plays. There is no per-play advertising checkbox. The separate Vidarium token approval is only for explicitly sharing account tokens.
+
+### Open an ID directly
+
+Use **Discover → Play by ID** or **Settings → Play by ID**. The TMDB API token is optional. The app reads identifiers from recognised title links and constructs a new player URL. It never navigates to arbitrary input.
+
+| Selection | Example input | Episode fields |
+| --- | --- | --- |
+| Movie | `76600`, `themoviedb.org/movie/76600` or `tt1630029` | None |
+| TV series | `1396` or `tt0903747` | Season 1, episode 2. Set start time to 90 for the supplied example. |
+| Anime · AniList | `21` or `anilist.co/anime/21` | Optional episode |
+| Anime · MyAnimeList | `myanimelist.net/anime/21` | Optional episode. OTT Pro sends `mal=1`. |
+
+Select Movie or TV before entering an IMDb ID. Vidarium accepts bare TV IDs, season-only URLs and full episode URLs. Other providers use season 1 and episode 1 when required. IDs are kept exactly as entered, so `7660076600` and `76600` are two different requests. Numeric validation does not establish that a title exists.
+
+## Vidarium
+
+All 22 launch options from the supplied protocol are mapped as follows.
+
+| Controls | URL parameters |
+| --- | --- |
+| Accent colour, corners and hidden controls | `color`, `radius`, `hide` |
+| Playback, starting position and volume | `autoplay`, `t`, `muted`, `resume`, `seek` |
+| Episode list, automation and replays | `autonext`, `episodes`, `autoskip`, `replays` |
+| Subtitle size, colour and language | `subsize`, `subcolor`, `lang` |
+| Quality, screen fill, source and exit | `quality`, `fill`, `server`, `back` |
+| One-time party and account fields | `party`, `febbox`, `torbox` |
+
+Colours use six hex digits with an optional #. Try `a78bfa`, subtitle colour `facc15`, subtitle size `130`, language `te`, seek step `15` or hidden controls `pip,lock,servers`. Server and language availability depend on the provider. Turning off the embedded episode list leaves OTT Pro’s own episode controls available.
+
+- The keyboard and remote controller support `play`, `pause`, `seek` and `mute`. **Playback options** sends `episode`, `quality`, `subtitles`, `speed`, `volume` and `server`. Select **Refresh state** for `state` or **Start watch party** for `party`. To join an existing room, enter its party code before launch. The player manages the room.
+- OTT Pro listens for `play`, `pause`, `time`, `seeking`, `seeked`, `ended`, `ready`, `volume`, `speed`, `episode`, `server`, `close`, `skip`, `error` and `ack`. It also accepts state snapshots. These messages update playback state and local history.
+- The controller queues commands while waiting for readiness. The provider can refuse a command or fail to answer. Try a click inside the video, then use **Change player** if needed. New episode requests wait for a player update before changing the label.
+
+## Provider differences
+
+| Origin | Supported integration |
+| --- | --- |
+| `https://vidarium.st` | TMDB, IMDb, AniList and MyAnimeList. Uses the full Vidarium controls above. |
+| `https://embed.cinelite.st` | TMDB and AniList. Colour, start/reset, quality, pause suggestions, optional Channel controls, episode and progress events, theatre and exit. Use Channel controls for play and pause. |
+| `https://embed.vidrift.net` | TMDB and AniList. Larger TV controls, subtitles, quality, speed, seek, episode changes, state, fullscreen and progress. Its supplied documentation discloses a public ad and requires an unsandboxed frame. Only servers reporting ready contribute menu options. |
+| `https://bingeapi.st` | TMDB or IMDb movies and series. Start position after handshake, server preference, subtitle language, volume, mute, seek and progress. Choose episodes through OTT Pro so progress stays tied to the right episode. |
+| `https://mapple.fun` | TMDB movies and series. Start time, theme, next episode option, party code and progress events. Use the provider’s on-screen playback controls. |
+
+## Privacy and troubleshooting
+
+Vidarium and CineLite run in sandboxed frames. VidRift, BingeAPI and Mapple run without the iframe sandbox. The app filters navigation, denies new windows in the native hosts and validates event senders. External players can display ads, load additional resources and recognise a device across profiles. A public embed may be unavailable or incompatible with your WebView.
+
+Avoid adding account tokens. The optional FebBox and TorBox fields send secrets to Vidarium in its URL and may expose them in provider logs. They are excluded from the saved profile. Clipboard writing is a separate one-time Vidarium option subject to host restrictions. No clipboard reading permission is granted.
+
+Use a listed service via **Where to watch** if your chosen player fails. A TMDB availability record indicates a regional listing only. The APK and executable include no commercial media files, subscription credentials or DRM bypass.

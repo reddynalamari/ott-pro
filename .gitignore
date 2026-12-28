@@ -1,0 +1,40 @@
+# Built release binaries (published via GitHub Releases)
+*.apk
+*.aab
+*.ap_
+*.exe
+dist/
+out-apk/
+SHA256SUMS.txt
+
+# Generated runtime config containing API keys
+web/config.js
+
+# Signing and private configuration
+*.p12
+*.jks
+*.keystore
+*.pass
+*.key
+keystore.properties
+.env
+*.local
+
+# Python & temporary build files
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+build/
+windows/build/
+windows/dist/
+
+# Operating-system and editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/

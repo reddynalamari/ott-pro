@@ -1,0 +1,676 @@
+/* Dedicated mobile-only layout and playback polish.
+   Every rule is scoped to body.mobile so desktop and TV remain untouched. */
+
+body.mobile {
+  --x: 1rem;
+  --bar: 3.6rem;
+  --gap: 0.72rem;
+  --radius: 1rem;
+  --card: 0.72rem;
+  font-size: 14.5px;
+  background: #080a0f;
+}
+
+/* ---- Top Header ---- */
+body.mobile .mainbar {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  height: var(--bar);
+  padding: 0 var(--x);
+  background: linear-gradient(180deg, #080a0fee 0%, #080a0fb8 75%, transparent 100%);
+  backdrop-filter: blur(12px);
+}
+body.mobile.scrolled .mainbar {
+  background: #090b10f5;
+  border-bottom: 1px solid #ffffff12;
+}
+body.mobile .mainbar .brand {
+  font-size: 1.28rem;
+  gap: 0.22rem;
+}
+body.mobile .mainbar .brand img {
+  width: 1.32rem;
+  height: 1.32rem;
+}
+body.mobile .mainbar .tools {
+  gap: 0.2rem;
+}
+body.mobile .mainbar .tools .round {
+  width: 2.35rem;
+  height: 2.35rem;
+  background: #ffffff10;
+  border: 1px solid #ffffff14;
+}
+body.mobile .mainbar .tools .round svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+body.mobile .mainbar .tools .round.active {
+  background: #6ef4dc24;
+  border-color: #6ef4dc66;
+  color: var(--aqua);
+}
+
+/* ---- Bottom Navigation Dock ---- */
+body.mobile nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 0;
+  height: calc(4.1rem + env(safe-area-inset-bottom));
+  padding: 0.28rem 0.25rem calc(0.28rem + env(safe-area-inset-bottom));
+  background: #0a0c12f2;
+  border-top: 1px solid #ffffff18;
+  backdrop-filter: blur(18px);
+}
+body.mobile nav button {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  min-height: 3.1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.16rem;
+  padding: 0.22rem 0.05rem;
+  border-radius: 0.65rem;
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  white-space: nowrap;
+  color: #ffffff8c;
+  background: transparent;
+}
+body.mobile nav button svg {
+  width: 1.24rem;
+  height: 1.24rem;
+}
+body.mobile nav button.active {
+  color: var(--aqua);
+  background: #6ef4dc18;
+}
+body.mobile nav button.active svg {
+  fill: none;
+  stroke: var(--aqua);
+}
+
+/* ---- Main Content Spacing ---- */
+body.mobile .content {
+  padding: 0 var(--x) calc(5.2rem + env(safe-area-inset-bottom));
+}
+body.mobile .content.home,
+body.mobile .content.movie,
+body.mobile .content.tv {
+  padding-top: 0;
+}
+body.mobile footer {
+  margin-top: 2rem;
+  padding-bottom: 0.5rem;
+}
+
+/* ---- Compact Cinematic Hero ---- */
+body.mobile .hero {
+  position: relative;
+  width: calc(100% + 2 * var(--x));
+  margin: 0 calc(-1 * var(--x));
+  aspect-ratio: auto;
+  height: clamp(320px, 86vw, 430px);
+  border-radius: 0;
+  overflow: hidden;
+  border: 0;
+  background: #0d121a;
+}
+body.mobile #feature .cover {
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 28%;
+}
+body.mobile #feature::after {
+  background:
+    linear-gradient(0deg, #080a0f 0%, #080a0fe6 24%, #080a0f70 55%, #080a0f35 100%),
+    linear-gradient(90deg, #080a0f88, transparent 65%);
+}
+body.mobile .featuretext {
+  left: var(--x);
+  right: var(--x);
+  bottom: 2.3rem;
+  width: auto;
+}
+body.mobile .featuretext h1 {
+  font-size: clamp(1.55rem, 6.2vw, 2.05rem);
+  line-height: 1.08;
+  margin: 0;
+  -webkit-line-clamp: 2;
+}
+body.mobile .featuretext .wordmark.big {
+  max-height: 3.6rem;
+  max-width: 72%;
+  margin-bottom: 0.45rem;
+}
+body.mobile .featuretext .pick {
+  font-size: 0.72rem;
+  margin: 0.45rem 0 0.2rem;
+}
+body.mobile .featuretext .meta {
+  font-size: 0.74rem;
+  margin: 0.2rem 0 0.7rem;
+  flex-wrap: nowrap;
+  overflow: hidden;
+  white-space: nowrap;
+}
+body.mobile .featuretext .meta span:nth-child(n + 4) {
+  display: none;
+}
+body.mobile .featuretext p {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #ffffffc8;
+  margin: 0 0 0.78rem;
+}
+body.mobile .featuretext .actions {
+  gap: 0.55rem;
+}
+body.mobile .featuretext .pill {
+  font-size: 0.84rem;
+  padding: 0.58rem 1.05rem;
+  min-height: 2.45rem;
+}
+/* Clean slim indicator pills instead of cramped thumbnail boxes */
+body.mobile .strip {
+  left: var(--x);
+  right: var(--x);
+  bottom: 0.8rem;
+  width: auto;
+  justify-content: center;
+  align-items: center;
+  gap: 0.4rem;
+}
+body.mobile .strip .preview {
+  width: 1.15rem;
+  height: 0.24rem;
+  border-radius: 999px;
+  background: #ffffff44;
+  border: 0;
+  box-shadow: none;
+  overflow: hidden;
+  padding: 0;
+  aspect-ratio: auto;
+}
+body.mobile .strip .preview img,
+body.mobile .strip .preview i {
+  display: none;
+}
+body.mobile .strip .preview.current {
+  width: 2rem;
+  background: var(--aqua);
+  box-shadow: none;
+}
+body.mobile .strip .round {
+  width: 1.55rem;
+  height: 1.55rem;
+  margin-left: 0.25rem;
+  background: #ffffff18;
+}
+body.mobile .strip .round svg {
+  width: 0.78rem;
+  height: 0.78rem;
+}
+
+/* ---- Status Line ---- */
+body.mobile .feedline {
+  position: static;
+  height: auto;
+  margin: 0.65rem 0 0;
+  justify-content: flex-start;
+  font-size: 0.72rem;
+  color: #ffffff8c;
+}
+
+/* ---- Shelves & Crisp Movie Title Cards ---- */
+body.mobile .shelf {
+  margin-top: 1.35rem;
+}
+body.mobile .hero + .shelf {
+  margin-top: 1rem;
+}
+body.mobile .rowhead {
+  margin-bottom: 0.62rem;
+  padding-right: 0 !important;
+}
+body.mobile .rowhead h2 {
+  font-size: 1.06rem;
+  letter-spacing: -0.02em;
+}
+body.mobile .arrows {
+  display: none;
+}
+body.mobile .rail {
+  margin: 0 calc(-1 * var(--x));
+  padding: 0.1rem var(--x) 0.35rem;
+  gap: 0.68rem;
+  mask-image: none;
+  scroll-padding-inline: var(--x);
+}
+
+/* Standard horizontal shelf cards: ~2.15 crisp cards per row */
+body.mobile .rail .tile {
+  flex: 0 0 46%;
+  min-width: 0;
+}
+body.mobile .rail .tile.resume {
+  flex: 0 0 66%;
+}
+/* Top 10 cards: clean number beside crisp vertical poster */
+body.mobile .rail .top {
+  flex: 0 0 41%;
+  padding-left: 1.7rem;
+  position: relative;
+}
+body.mobile .rail .top .number,
+body.mobile .rail .top:last-child .number {
+  width: 1.95rem;
+  left: -0.05rem;
+  bottom: 0.05rem;
+  font-size: 2.85rem;
+  line-height: 0.9;
+  letter-spacing: -0.06em;
+  justify-content: flex-start;
+  color: #f4f6f8;
+  text-shadow: 0 2px 10px #000b;
+}
+body.mobile .rail .top:nth-child(10) .number {
+  font-size: 2.15rem;
+  letter-spacing: -0.1em;
+  padding-right: 0;
+}
+body.mobile .rail .top .tag {
+  font-size: 0.58rem;
+  padding: 0.2em 0.45em;
+  top: 0.35rem;
+  left: 0.35rem;
+}
+
+/* Uniform crisp card geometry */
+body.mobile .tile .stillpic {
+  border-radius: 0.72rem;
+  border: 1px solid #ffffff12;
+  background: #141923;
+  box-shadow: 0 6px 18px #0000004a;
+}
+body.mobile .tile .stillpic .wordmark {
+  display: none;
+}
+body.mobile .tile > b {
+  display: block;
+  margin-top: 0.42rem;
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.24;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.mobile .tile > small {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  margin-top: 0.14rem;
+  font-size: 0.69rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #ffffff96;
+}
+body.mobile .tile > small .rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18rem;
+  margin: 0;
+  flex-shrink: 0;
+}
+body.mobile .tile > small .imdbMark {
+  font-size: 0.62rem;
+  padding: 0.02em 0.26em;
+}
+body.mobile .tile > small .tmdbLabel {
+  display: none !important;
+}
+body.mobile .availability {
+  font-size: 0.6rem;
+  padding: 0.24em 0.52em;
+  top: 0.35rem;
+  left: 0.35rem;
+  border-radius: 0.4rem;
+}
+body.mobile .tag {
+  font-size: 0.6rem;
+  top: 0.35rem;
+  left: 0.35rem;
+}
+body.mobile .progressinfo {
+  padding: 0.45rem 0.55rem 0.55rem;
+}
+body.mobile .progressinfo b {
+  font-size: 0.82rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.mobile .progressinfo small {
+  font-size: 0.66rem;
+}
+
+/* ---- 2-Column Grids (Search, Discover, My List) ---- */
+body.mobile .grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.95rem 0.72rem;
+}
+body.mobile .content > h1,
+body.mobile .discoverhead h1,
+body.mobile .tvheading h1 {
+  font-size: 1.5rem;
+  margin: 0.55rem 0 0.75rem;
+}
+body.mobile .searchfield {
+  font-size: 0.95rem;
+  padding: 0.68rem 0.9rem;
+  border-radius: 0.9rem;
+}
+body.mobile .chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+  scrollbar-width: none;
+  gap: 0.42rem;
+}
+body.mobile .chips::-webkit-scrollbar {
+  display: none;
+}
+body.mobile .chip {
+  flex: 0 0 auto;
+  font-size: 0.78rem;
+  padding: 0.48rem 0.85rem;
+  white-space: nowrap;
+}
+
+/* ---- Mobile Detail Card ---- */
+body.mobile .details > button:first-child {
+  top: max(0.75rem, env(safe-area-inset-top));
+  left: var(--x);
+  width: 2.55rem;
+  height: 2.55rem;
+  z-index: 6;
+}
+body.mobile .detailpic {
+  height: clamp(200px, 56vw, 290px);
+}
+body.mobile .detailpic h1 {
+  font-size: 1.55rem;
+  max-width: 88%;
+  bottom: 0.9rem;
+}
+body.mobile .detailpic .wordmark.big {
+  max-width: 72%;
+  max-height: 44%;
+}
+body.mobile .detailbody {
+  padding: 0 var(--x) calc(3.5rem + env(safe-area-inset-bottom));
+}
+body.mobile .detailbody .meta {
+  font-size: 0.76rem;
+  flex-wrap: wrap;
+}
+body.mobile .detailbody .actions {
+  margin: 0.85rem 0;
+  gap: 0.5rem;
+}
+body.mobile #mainAction {
+  display: flex;
+  flex: 1 1 100%;
+  gap: 0.5rem;
+}
+body.mobile #mainAction .primary {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+body.mobile .detailbody .actions .pill {
+  font-size: 0.86rem;
+  padding: 0.68rem 1rem;
+  min-height: 2.6rem;
+}
+body.mobile .track {
+  font-size: 0.8rem;
+  padding: 0.52rem 0.82rem;
+  min-height: 2.55rem;
+  border-radius: 0.7rem;
+}
+body.mobile .detailbody .story {
+  font-size: 0.87rem;
+  line-height: 1.5;
+  margin: 0.85rem 0 1.1rem;
+}
+body.mobile .detailbody #facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  padding: 0.85rem;
+}
+body.mobile .episodeRow {
+  grid-template-columns: 7.2rem minmax(0, 1fr);
+  gap: 0.72rem;
+  padding: 0.55rem 0.4rem;
+}
+body.mobile .episodeRow > svg {
+  display: none;
+}
+body.mobile .episodeRow .epText b {
+  font-size: 0.86rem;
+}
+body.mobile .episodeRow .epText small {
+  font-size: 0.72rem;
+}
+body.mobile .episodeRow .epText > span {
+  font-size: 0.76rem;
+}
+body.mobile .actor {
+  width: 5.1rem;
+}
+body.mobile .actor b {
+  font-size: 0.76rem;
+}
+body.mobile .actor small {
+  font-size: 0.67rem;
+}
+
+/* ---- IPTV Grid & Compact Live Player Bar ---- */
+body.mobile .tvheading {
+  display: block;
+}
+body.mobile .chSearch {
+  width: 100%;
+  margin-top: 0.65rem;
+  padding: 0.25rem 0.35rem 0.25rem 0.85rem;
+  border-radius: 0.9rem;
+}
+body.mobile .chGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem 0.72rem;
+}
+body.mobile .stationArt {
+  border-radius: 0.72rem;
+  font-size: 1.35rem;
+}
+body.mobile .station b {
+  font-size: 0.84rem;
+  margin-top: 0.42rem;
+}
+body.mobile .station small {
+  font-size: 0.68rem;
+}
+body.mobile .liveBar {
+  bottom: max(0.85rem, env(safe-area-inset-bottom));
+  left: 0.75rem;
+  right: 0.75rem;
+  width: auto;
+  padding: 0.62rem 0.72rem;
+  gap: 0.32rem;
+  border-radius: 1rem;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+body.mobile .liveBar > div {
+  flex: 1 1 60%;
+  min-width: 0;
+}
+body.mobile .liveBar b {
+  font-size: 0.88rem;
+}
+body.mobile .liveBar small {
+  font-size: 0.7rem;
+}
+body.mobile .liveBar .round {
+  width: 2.3rem;
+  height: 2.3rem;
+}
+
+/* ---- Mobile Online Player HUD (Back + Fullscreen + Options always reachable) ---- */
+body.mobile .playerMenu {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  top: max(0.65rem, env(safe-area-inset-top));
+  right: max(0.75rem, env(safe-area-inset-right));
+  z-index: 5;
+}
+body.mobile .playerMenu button {
+  width: 2.45rem;
+  height: 2.45rem;
+  opacity: 0.88;
+  background: #0d1118d4;
+  border: 1px solid #ffffff2e;
+  backdrop-filter: blur(10px);
+}
+body.mobile .playerMenu button:active {
+  opacity: 1;
+  background: #1a2432;
+}
+body.mobile #cinema.onlineMode:not(:empty) {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  background: #000;
+}
+body.mobile #cinema.owide .oframebox,
+body.mobile #cinema.owide iframe {
+  width: 100%;
+  height: 100%;
+  border-radius: 0 !important;
+}
+body.mobile .odrawer {
+  top: max(0.5rem, env(safe-area-inset-top));
+  bottom: max(0.5rem, env(safe-area-inset-bottom));
+  left: 0.6rem;
+  right: 0.6rem;
+  width: auto;
+  border-radius: 1.1rem;
+  padding: 1rem 1rem 1.4rem;
+}
+
+/* ---- Mobile Direct MP4 Player Controls ---- */
+body.mobile #cinema .playtop {
+  padding: max(0.75rem, env(safe-area-inset-top)) 1rem 0.75rem;
+}
+body.mobile #cinema .controls {
+  padding: 0.5rem 0.85rem max(0.85rem, env(safe-area-inset-bottom));
+}
+body.mobile #cinema .transport {
+  gap: 0.28rem;
+  flex-wrap: nowrap;
+}
+body.mobile #cinema .transport .round {
+  width: 2.35rem;
+  height: 2.35rem;
+  font-size: 0.78rem;
+}
+body.mobile #cinema #time {
+  position: static;
+  margin-right: auto;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+/* ---- Mobile Landscape Fullscreen Polish ---- */
+@media (orientation: landscape) and (max-height: 520px) {
+  body.mobile .hero {
+    height: clamp(230px, 72vh, 340px);
+  }
+  body.mobile .featuretext {
+    bottom: 1.9rem;
+    max-width: 62%;
+  }
+  body.mobile .featuretext p {
+    display: none;
+  }
+  body.mobile nav {
+    height: calc(3.2rem + env(safe-area-inset-bottom));
+  }
+  body.mobile nav button {
+    flex-direction: row;
+    gap: 0.3rem;
+    min-height: 2.5rem;
+    font-size: 0.72rem;
+  }
+  body.mobile nav button svg {
+    width: 1.05rem;
+    height: 1.05rem;
+  }
+  body.mobile .liveBar {
+    flex-wrap: nowrap;
+    padding: 0.45rem 0.7rem;
+  }
+  body.mobile .liveBar > div {
+    flex: 1 1 auto;
+  }
+  body.mobile .playerMenu {
+    top: 0.5rem;
+    right: 0.65rem;
+  }
+}
+
+/* ---- Mobile Onboarding Wizard (No Profile Picker) ---- */
+body.mobile .wizard {
+  max-width: 100%;
+  width: 100%;
+  padding: 1rem var(--x) 2rem;
+}
+body.mobile .wizard h1 {
+  font-size: 1.65rem;
+}
+body.mobile .wizard .languages {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+body.mobile .wizard .actions {
+  margin-top: 1.4rem;
+  gap: 0.6rem;
+}
+body.mobile .wizard .actions .primary {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+body.mobile .setting {
+  padding: 0.9rem 1rem;
+  border-radius: 0.85rem;
+}
