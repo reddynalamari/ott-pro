@@ -108,13 +108,13 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.p12"
-            echo "VELA_KEYSTORE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
-            echo "VELA_PASS=${{ secrets.KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "OTTPRO_KEYSTORE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+            echo "OTTPRO_PASS=${{ secrets.KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
             if [ -n "${{ secrets.KEY_ALIAS }}" ]; then
-              echo "VELA_ALIAS=${{ secrets.KEY_ALIAS }}" >> "$GITHUB_ENV"
+              echo "OTTPRO_ALIAS=${{ secrets.KEY_ALIAS }}" >> "$GITHUB_ENV"
             fi
             if [ -n "${{ secrets.KEY_PASSWORD }}" ]; then
-              echo "VELA_KEY_PASS=${{ secrets.KEY_PASSWORD }}" >> "$GITHUB_ENV"
+              echo "OTTPRO_KEY_PASS=${{ secrets.KEY_PASSWORD }}" >> "$GITHUB_ENV"
             fi
           else
             echo "::warning::No KEYSTORE_BASE64 secret - signing with a generated key. Updates over a previous install will fail across runners."

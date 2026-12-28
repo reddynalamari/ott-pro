@@ -11,7 +11,7 @@ using std::wstring;
 static HWND windowHandle=nullptr;
 static ICoreWebView2Controller* controller=nullptr;
 static ICoreWebView2* browser=nullptr;
-static wstring base, start=L"https://vela.example/index.html";
+static wstring base, start=L"https://ottpro.example/index.html";
 static WINDOWPLACEMENT placement={sizeof(WINDOWPLACEMENT)};
 static bool full=false;
 static void fullscreen(bool on){
@@ -83,7 +83,7 @@ static HRESULT frameNavigation(ICoreWebView2*,ICoreWebView2NavigationStartingEve
     LPWSTR value=nullptr;args->get_Uri(&value);
     const wstring url=value?value:L"";
     CoTaskMemFree(value);
-    if(url!=L"about:blank" && url!=L"https://vela.example/live.html" && url.find(L"https://vidarium.st/")!=0 &&
+    if(url!=L"about:blank" && url!=L"https://ottpro.example/live.html" && url.find(L"https://vidarium.st/")!=0 &&
        url.find(L"https://embed.cinelite.st/")!=0 && url.find(L"https://embed.vidrift.net/")!=0 &&
        url.find(L"https://bingeapi.st/")!=0 && url.find(L"https://mapple.fun/")!=0 &&
        url.find(L"https://streamer.st/")!=0 && url.find(L"https://play.aurasportsplayer.cfd/")!=0 &&
@@ -123,7 +123,7 @@ static HRESULT ready(HRESULT result,ICoreWebView2Controller* c){
     if(FAILED(browser->QueryInterface(guid(L"{20d02d59-6df2-42dc-bd06-f98a694b1302}"),(void**)&v4)))
         return report(L"Update the Microsoft Edge WebView2 Runtime to open OTT Pro.");
     EventRegistrationToken token={};
-    bool ok=SUCCEEDED(v4->SetVirtualHostNameToFolderMapping(L"vela.example",(base+L"\\web").c_str(),COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY));
+    bool ok=SUCCEEDED(v4->SetVirtualHostNameToFolderMapping(L"ottpro.example",(base+L"\\web").c_str(),COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY));
     ok &= SUCCEEDED(listen<ICoreWebView2NavigationStartingEventHandler>(L"{9adbe429-f36d-432b-9ddc-f8881fbd76e3}",navigate,
         [&](auto cb){return browser->add_NavigationStarting(cb,&token);}));
     ok &= SUCCEEDED(listen<ICoreWebView2NavigationStartingEventHandler>(L"{9adbe429-f36d-432b-9ddc-f8881fbd76e3}",frameNavigation,
@@ -171,7 +171,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show){
     wchar_t buf[32768]={};
     GetModuleFileNameW(nullptr,buf,32768);
     base=buf;base.resize(base.find_last_of(L"\\/"));
-    WNDCLASSW wc={};wc.lpfnWndProc=procedure;wc.hInstance=instance;wc.lpszClassName=L"VelaMain";
+    WNDCLASSW wc={};wc.lpfnWndProc=procedure;wc.hInstance=instance;wc.lpszClassName=L"OTTProMain";
     wc.hbrBackground=(HBRUSH)GetStockObject(BLACK_BRUSH);wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
     wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(101));RegisterClassW(&wc);
     windowHandle=CreateWindowExW(0,wc.lpszClassName,L"OTT Pro",WS_OVERLAPPEDWINDOW,
@@ -186,8 +186,13 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show){
     else{
         PWSTR path=nullptr;
         if(FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&path)))return 3;
-        wstring data=wstring(path)+L"\\VelaMovies";
+        wstring oldData=wstring(path)+L"\\VelaMovies";
+        wstring data=wstring(path)+L"\\OTTPro";
         CoTaskMemFree(path);
+        if(GetFileAttributesW(data.c_str())==INVALID_FILE_ATTRIBUTES &&
+           GetFileAttributesW(oldData.c_str())!=INVALID_FILE_ATTRIBUTES){
+            MoveFileW(oldData.c_str(),data.c_str());
+        }
         auto hr=listen<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             L"{4e8a3389-c9d8-4bd2-b6b5-124fee6cc14d}",environment,
             [&](auto cb){return create(nullptr,data.c_str(),nullptr,cb);});

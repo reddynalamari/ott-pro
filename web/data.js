@@ -73,7 +73,14 @@ let sessionToken = '',
   pending = new Set();
 function restore() {
   try {
-    const all = JSON.parse(localStorage.getItem('vela.1') || '[]');
+    // One-time migration from legacy vela.* storage keys.
+    if (localStorage.getItem('ottpro.1') === null && localStorage.getItem('vela.1') !== null) {
+      localStorage.setItem('ottpro.1', localStorage.getItem('vela.1'));
+    }
+    if (localStorage.getItem('ottpro.offline') === null && localStorage.getItem('vela.offline') !== null) {
+      localStorage.setItem('ottpro.offline', localStorage.getItem('vela.offline'));
+    }
+    const all = JSON.parse(localStorage.getItem('ottpro.1') || '[]');
     return all.filter(
       (p) =>
         typeof p?.name === 'string' &&
@@ -92,7 +99,7 @@ let profiles = restore(),
   profile = null;
 function persist() {
   try {
-    localStorage.setItem('vela.1', JSON.stringify(profiles));
+    localStorage.setItem('ottpro.1', JSON.stringify(profiles));
   } catch {
     notify('Storage unavailable. Changes will last only for this session.');
   }
@@ -110,7 +117,7 @@ function validMedia(url) {
       !h.startsWith('[') &&
       !/^[0-9.]+$/.test(h) &&
       !/\.(local|localhost|internal|lan|home|test|invalid)$/.test(h) &&
-      !['appassets.androidplatform.net', 'vela.example', 'api.themoviedb.org'].includes(h)
+      !['appassets.androidplatform.net', 'ottpro.example', 'api.themoviedb.org'].includes(h)
     );
   } catch {
     return false;

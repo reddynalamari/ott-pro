@@ -8,7 +8,7 @@ DOTENV=load_dotenv(ROOT/'.env')
 SDK=Path(os.getenv("ANDROID_HOME",os.getenv("ANDROID_SDK_ROOT",str(Path.home()/"Android"/"Sdk"))))
 TOOLS=Path(os.getenv("BUILD_TOOLS",SDK/"build-tools"/"35.0.0")).resolve()
 JAR=Path(os.getenv("ANDROID_JAR",SDK/"platforms"/"android-35"/"android.jar")).resolve()
-KEY=Path(os.getenv("VELA_KEYSTORE",Path.home()/".vela-build"/"personal.p12")).resolve()
+KEY=Path(os.getenv("OTTPRO_KEYSTORE",Path.home()/".ottpro-build"/"personal.p12")).resolve()
 passfile=KEY.with_suffix(".pass")
 suffix=".exe" if os.name=="nt" else ""
 def run(*a):
@@ -18,10 +18,10 @@ def env_or_dotenv(name):
 def sign(path,out):
     tmp_ks=None
     ks=KEY
-    ks_pass=os.environ.get('VELA_PASS') or env_or_dotenv('KEYSTORE_PASSWORD')
-    alias=os.environ.get('VELA_ALIAS') or env_or_dotenv('KEY_ALIAS')
-    key_pass=os.environ.get('VELA_KEY_PASS') or env_or_dotenv('KEY_PASSWORD')
-    if not os.environ.get('VELA_KEYSTORE') and env_or_dotenv('KEYSTORE_BASE64'):
+    ks_pass=os.environ.get('OTTPRO_PASS') or env_or_dotenv('KEYSTORE_PASSWORD')
+    alias=os.environ.get('OTTPRO_ALIAS') or env_or_dotenv('KEY_ALIAS')
+    key_pass=os.environ.get('OTTPRO_KEY_PASS') or env_or_dotenv('KEY_PASSWORD')
+    if not os.environ.get('OTTPRO_KEYSTORE') and env_or_dotenv('KEYSTORE_BASE64'):
         fd=tempfile.NamedTemporaryFile(suffix='.jks',delete=False)
         fd.write(base64.b64decode(env_or_dotenv('KEYSTORE_BASE64')))
         fd.close()
@@ -30,23 +30,23 @@ def sign(path,out):
     try:
         if not ks_pass:
             if not passfile.exists():
-                if ks.exists():raise RuntimeError("Set VELA_PASS or KEYSTORE_PASSWORD for the existing signing keystore.")
+                if ks.exists():raise RuntimeError("Set OTTPRO_PASS or KEYSTORE_PASSWORD for the existing signing keystore.")
                 ks.parent.mkdir(parents=True,exist_ok=True)
                 with open(passfile,'x') as f:
                     passfile.chmod(0o600)
                     f.write(secrets.token_urlsafe(32))
             ks_pass=passfile.read_text().strip()
-        os.environ['VELA_PASS']=ks_pass
+        os.environ['OTTPRO_PASS']=ks_pass
         if not ks.exists():
             ks.parent.mkdir(parents=True,exist_ok=True)
-            run('keytool','-genkeypair','-keystore',ks,'-alias','vela','-keyalg','RSA','-keysize','3072',
-                '-validity','10000','-dname','CN=OTT Pro Personal Build','-storetype','PKCS12','-storepass:env','VELA_PASS')
-        signer=['java','-jar',TOOLS/'lib'/'apksigner.jar','sign','--ks',ks,'--ks-pass','env:VELA_PASS']
+            run('keytool','-genkeypair','-keystore',ks,'-alias','ottpro','-keyalg','RSA','-keysize','3072',
+                '-validity','10000','-dname','CN=OTT Pro Personal Build','-storetype','PKCS12','-storepass:env','OTTPRO_PASS')
+        signer=['java','-jar',TOOLS/'lib'/'apksigner.jar','sign','--ks',ks,'--ks-pass','env:OTTPRO_PASS']
         if alias:
             signer+=['--ks-key-alias',alias]
         if key_pass:
-            os.environ['VELA_KEY_PASS']=key_pass
-            signer+=['--key-pass','env:VELA_KEY_PASS']
+            os.environ['OTTPRO_KEY_PASS']=key_pass
+            signer+=['--key-pass','env:OTTPRO_KEY_PASS']
         run(*signer,'--v4-signing-enabled','false','--out',out,path)
         run('java','-jar',TOOLS/'lib'/'apksigner.jar','verify','--verbose',out)
     finally:
@@ -66,7 +66,7 @@ def build(tmp):
     for tv in [False,True]:
         name='OTT-Pro-TV' if tv else 'OTT-Pro-Android'
         manifest=(ROOT/'android'/'AndroidManifest.xml').read_text()
-        for k,v in dict(PACKAGE='app.vela.tv' if tv else 'app.vela.mobile',TV=str(tv).lower(),
+        for k,v in dict(PACKAGE='app.ottpro.tv' if tv else 'app.ottpro.mobile',TV=str(tv).lower(),
                         LAUNCHER='LEANBACK_LAUNCHER' if tv else 'LAUNCHER',ORIENTATION='landscape' if tv else 'unspecified').items():
             manifest=manifest.replace('@'+k+'@',v)
         if os.environ.get('VERSION_NAME'):

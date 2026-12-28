@@ -1,4 +1,4 @@
-package app.vela;
+package app.ottpro;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -215,7 +215,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){
         if(fullscreenVideo!=null){leaveFullscreen();return;}
-        web.evaluateJavascript("window.velaBack && window.velaBack()",result->{if(!"true".equals(result))finish();});
+        web.evaluateJavascript("window.ottBack && window.ottBack()",result->{if(!"true".equals(result))finish();});
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         String cmd=null;
@@ -227,13 +227,13 @@ public final class MainActivity extends Activity {
             case KeyEvent.KEYCODE_MEDIA_REWIND:cmd="rewind";break;
         }
         if(cmd!=null && web!=null){
-            if(e.getAction()==KeyEvent.ACTION_DOWN)web.evaluateJavascript("window.velaMedia && window.velaMedia('"+cmd+"')",null);
+            if(e.getAction()==KeyEvent.ACTION_DOWN)web.evaluateJavascript("window.ottMedia && window.ottMedia('"+cmd+"')",null);
             return true;
         }
         return super.dispatchKeyEvent(e);
     }
     @Override protected void onPause(){
-        if(web!=null){web.evaluateJavascript("window.velaMedia && window.velaMedia('pause')",null);web.onPause();}
+        if(web!=null){web.evaluateJavascript("window.ottMedia && window.ottMedia('pause')",null);web.onPause();}
         super.onPause();
     }
     @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}

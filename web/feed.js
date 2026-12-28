@@ -35,7 +35,7 @@ const Feed = (() => {
     (b.imdb || 0) - (a.imdb || 0) || (b.imdbVotes || 0) - (a.imdbVotes || 0) || byDate(a, b);
   const validIMDb = (x) => /^tt\d{5,12}$/.test(x);
   const imagePath = (x) => typeof x === 'string' && /^\/[a-zA-Z0-9_-]+\.(jpg|png)$/.test(x);
-  const enabled = () => read('vela.offline', 0) !== 1;
+  const enabled = () => read('ottpro.offline', 0) !== 1;
   const available = (m) => !m.date || m.date <= date();
   function rank(items) {
     const today = Date.now();

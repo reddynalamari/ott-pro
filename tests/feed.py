@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlparse,parse_qs
 from playwright.sync_api import sync_playwright
 web=Path(__file__).resolve().parents[1]/'web'
-base='https://vela.example'
+base='https://ottpro.example'
 calls=[]; problems=[]
 seq=0
 outage=False
@@ -14,7 +14,7 @@ def row(i,name,date):
 def route(r):
     u=urlparse(r.request.url)
     q=parse_qs(u.query)
-    if u.hostname=='vela.example':
+    if u.hostname=='ottpro.example':
         path=(web/u.path.lstrip('/')).resolve()
         if web in path.parents and path.is_file():
             r.fulfill(path=str(path));return

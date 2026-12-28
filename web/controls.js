@@ -180,8 +180,8 @@ function media(cmd) {
     } else promise?.catch(() => notify('Use F11 for full screen.'));
   }
 }
-window.velaMedia = media;
-window.velaBack = () => {
+window.ottMedia = media;
+window.ottBack = () => {
   if (IPTV.active()) {
     IPTV.control('exit');
     return true;
@@ -304,7 +304,7 @@ document.addEventListener('keydown', (e) => {
   if (!e.altKey && !e.ctrlKey && !e.metaKey) document.body.classList.add('keys');
   if (k === 'Escape' || k === 'BrowserBack' || (k === 'Backspace' && !input)) {
     e.preventDefault();
-    window.velaBack();
+    window.ottBack();
     return;
   }
   if (IPTV.active() && IPTV.key(e)) return;

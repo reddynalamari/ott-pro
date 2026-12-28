@@ -6,13 +6,13 @@ from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright
 
 web=Path(__file__).resolve().parents[1]/'web'
-base='https://vela.example'
+base='https://ottpro.example'
 today=datetime.now(timezone(timedelta(hours=5, minutes=30))).date().isoformat()
 errors=[]
 cors={'Access-Control-Allow-Origin':'*'}
 fixture="""<!doctype html><meta charset=utf-8><script>
 window.inbox=[]; let server='a';
-const host='https://vela.example';
+const host='https://ottpro.example';
 let path=location.pathname.split('/');
 const tell=data=>parent.postMessage(data,host);
 addEventListener('message',e=>{
@@ -63,7 +63,7 @@ def channels(path):
     return t
 def serve(r):
     u=urlparse(r.request.url)
-    if u.hostname=='vela.example':
+    if u.hostname=='ottpro.example':
         f=(web/u.path.lstrip('/')).resolve()
         if web in f.parents and f.is_file():r.fulfill(path=str(f));return
     if u.hostname=='image.tmdb.org':

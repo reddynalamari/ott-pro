@@ -16,7 +16,7 @@ def build(folder):
     obj=folder/'resource.res'
     output=ROOT/'OTT-Pro.exe'
     if os.name=='nt' and shutil.which('cl'):
-        run('rc','/nologo','/fo'+str(obj),'vela.rc')
+        run('rc','/nologo','/fo'+str(obj),'ottpro.rc')
         run('cl','/nologo','/EHsc','/std:c++17','/MT','/O2','/DUNICODE','/D_UNICODE',
             '/D_WIN32_WINNT=0x0A00','/Isdk','/Fo'+str(folder/'main.obj'),'/Fe'+str(output),
             'main.cpp',obj,'/link','/SUBSYSTEM:WINDOWS','/DYNAMICBASE','/NXCOMPAT','/HIGHENTROPYVA',
@@ -30,7 +30,7 @@ def build(folder):
         if os.name!='nt':
             (folder/'EventToken.h').write_text('#include <eventtoken.h>\n')
         run(prefix+'windres','--preprocessor='+preprocessor,'--preprocessor-arg=-E','--preprocessor-arg=-xc',
-            'vela.rc','-O','coff','-o',obj)
+            'ottpro.rc','-O','coff','-o',obj)
         run(compiler,'-D_WIN32_WINNT=0x0A00','-DUNICODE','-D_UNICODE','-municode','-std=c++17',
             '-mwindows','-s','-Os','-static','-Wl,--nxcompat,--dynamicbase,--high-entropy-va',
             '-I'+str(folder),'-Isdk','main.cpp',obj,'-o',output,

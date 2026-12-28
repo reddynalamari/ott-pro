@@ -940,7 +940,7 @@ async function act(button) {
   if (a === 'network') {
     const on = !Feed.enabled();
     try {
-      localStorage.setItem('vela.offline', on ? '0' : '1');
+      localStorage.setItem('ottpro.offline', on ? '0' : '1');
     } catch {
       return notify('Unable to save device settings.');
     }

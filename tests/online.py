@@ -5,13 +5,13 @@ import os
 from playwright.sync_api import sync_playwright
 
 web=Path(__file__).resolve().parents[1]/'web'
-base="https://vela.example"
+base="https://ottpro.example"
 origins={'vidarium.st','embed.cinelite.st','embed.vidrift.net','bingeapi.st','mapple.fun'}
 calls=[]
 errors=[]
 def serve(route):
     url=urlparse(route.request.url)
-    if url.hostname=='vela.example':
+    if url.hostname=='ottpro.example':
         file=(web/url.path.lstrip('/')).resolve()
         if web in file.parents and file.is_file():
             route.fulfill(path=str(file))
@@ -20,7 +20,7 @@ def serve(route):
         calls.append(url)
         route.fulfill(content_type='text/html',body="""<!doctype html><html><body style="background:#17212a;color:white">
         Mock video frame
-        <script>window.inbox=[];window.addEventListener('message', e=>{if(e.origin==='https://vela.example')inbox.push(e.data);});</script>
+        <script>window.inbox=[];window.addEventListener('message', e=>{if(e.origin==='https://ottpro.example')inbox.push(e.data);});</script>
         </body></html>""")
         return
     errors.append("Unexpected network destination "+str(url.hostname))
@@ -32,7 +32,7 @@ def click(a):
     page.locator('[data-act="'+a+'"]').first.click()
 def tx(data):
     f=page.locator('#onlineFrame').element_handle().content_frame()
-    f.evaluate("(d)=>parent.postMessage(d,'https://vela.example')",data)
+    f.evaluate("(d)=>parent.postMessage(d,'https://ottpro.example')",data)
     page.wait_for_timeout(80)
 def vid(event,**params):
     tx(dict(type='vidarium',event=event,**params))
@@ -56,7 +56,7 @@ def first(browser,x,y,suffix):
     p.route('**/*',serve)
     p.on('pageerror',lambda err:errors.append(str(err)))
     p.set_default_timeout(4500)
-    p.add_init_script("localStorage.setItem('vela.offline','1')")
+    p.add_init_script("localStorage.setItem('ottpro.offline','1')")
     p.goto(base+'/index.html'+suffix)
     for a in ['create','continue','lang:te','continue','continue']:
         p.locator('[data-act="'+a+'"]').first.click()
@@ -264,7 +264,7 @@ with sync_playwright() as pw:
             assert page.locator('#onlineFrame').bounding_box()['width']>=width*.95
             page.keyboard.press('ArrowRight')
             assert inbox()[-1]['cmd']=='seek'
-            page.evaluate("window.velaMedia('pause')")
+            page.evaluate("window.ottMedia('pause')")
             assert inbox()[-1]['cmd']=='pause'
             page.keyboard.press('f')
             assert page.locator('#onlineFrame').bounding_box()['height']>=height*.98
