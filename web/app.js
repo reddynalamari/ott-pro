@@ -130,6 +130,7 @@ function showProfiles() {
   clearTimeout(searchTimer);
   revision++;
   searchSeq++;
+  if (typeof IPTV !== 'undefined') IPTV.stopPreview();
   if (overlay) closeLayer();
   Library.clear();
   profile = null;
@@ -512,10 +513,6 @@ function homeContent() {
     .filter((m) => m.date && Feed.available(m))
     .sort(Feed.byDate)
     .slice(0, 16);
-  const rated = pool
-    .filter((m) => m.imdb > 0 && m.imdbVotes >= 100)
-    .sort(Feed.byIMDb)
-    .slice(0, 15);
   const now = Feed.trending.filter((m) => page === 'home' || (page === 'tv') === isTV(m));
   let html =
     (slides.length ? heroHTML() : Library.loading()) +
@@ -532,7 +529,7 @@ function homeContent() {
   if (page === 'home' && !sessionToken) html += row('Ready to play', playable);
   html +=
     row('Latest releases', newest) +
-    row('Highest rated on IMDb', rated) +
+    (page === 'home' ? '<div id="homeIptvShelf">' + IPTV.homeShelfHTML() + '</div>' : '') +
     row('Trending today', now.slice(0, 14));
   if (page === 'home' && sessionToken) html += row('Ready to play', playable);
   if (page !== 'tv') {
@@ -553,6 +550,7 @@ function navigate(to, reset = true) {
   clearTimeout(searchTimer);
   revision++;
   searchSeq++;
+  if (typeof IPTV !== 'undefined') IPTV.stopPreview();
   if (overlay) closeLayer();
   page = to;
   if (reset) {
@@ -608,6 +606,7 @@ function navigate(to, reset = true) {
   }
   if (page === 'discover') discover();
   activatePage();
+  if (page === 'home') IPTV.ensureLoaded();
   if (page === 'iptv') IPTV.mount();
   if (page === 'sports') Sports.mount();
   if (page === 'search') $('#query').focus({ preventScroll: true });

@@ -188,6 +188,7 @@ window.addEventListener('message', (e) => {
   if (d.cmd === 'open' && Array.isArray(d.urls)) {
     urls = d.urls.filter(safe);
     lastReason = '';
+    video.muted = !!d.muted;
     attempt(0);
   }
   if (d.cmd === 'pause') {

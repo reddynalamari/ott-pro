@@ -31,7 +31,89 @@ const Library = (() => {
   const fmt = (date) => (date ? releaseLabel({ date }) : '');
   let current = null,
     seasonSeq = 0,
-    expandSearch = null;
+    expandSearch = null,
+    trailerState = null;
+
+  function stopTrailer() {
+    if (!trailerState) return;
+    clearTimeout(trailerState.delay);
+    clearInterval(trailerState.fade);
+    trailerState.frame?.remove();
+    trailerState.controls?.remove();
+    $('.detailpic')?.classList.remove('hasTrailer');
+    trailerState = null;
+  }
+  function ytCmd(frame, func, args = []) {
+    try {
+      frame?.contentWindow?.postMessage(
+        JSON.stringify({ event: 'command', func, args }),
+        'https://www.youtube-nocookie.com',
+      );
+    } catch {}
+  }
+  function startTrailer(key, seq) {
+    stopTrailer();
+    if (!/^[\w-]{11}$/.test(key) || profile?.still || document.hidden || seq !== modalSeq) return;
+    const hero = $('.detailpic');
+    if (!hero) return;
+    const s = (trailerState = { key, seq, muted: false, vol: 0, frame: null, controls: null });
+    s.delay = setTimeout(() => {
+      if (trailerState !== s || seq !== modalSeq || document.hidden || !$('.detailpic')) return;
+      const frame = document.createElement('iframe');
+      frame.className = 'detailTrailer';
+      frame.title = 'Trailer preview';
+      frame.tabIndex = -1;
+      frame.setAttribute('aria-hidden', 'true');
+      frame.allow = 'autoplay; encrypted-media; picture-in-picture';
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      const params = new URLSearchParams({
+        autoplay: '1',
+        mute: '1',
+        enablejsapi: '1',
+        controls: '0',
+        rel: '0',
+        modestbranding: '1',
+        playsinline: '1',
+        loop: '1',
+        playlist: key,
+        iv_load_policy: '3',
+        origin: location.origin,
+      });
+      frame.src = 'https://www.youtube-nocookie.com/embed/' + key + '?' + params.toString();
+      const controls = document.createElement('div');
+      controls.className = 'trailerControls';
+      controls.innerHTML =
+        tool('lib:trailermute', 'volume', 'Mute or unmute trailer') +
+        tool('lib:trailerstop', 'x', 'Close trailer');
+      s.frame = frame;
+      s.controls = controls;
+      frame.addEventListener('load', () => {
+        if (trailerState !== s) return;
+        hero.classList.add('hasTrailer');
+        // Slow smooth audio fade-in from 0 to 85 over ~4.25s.
+        setTimeout(() => {
+          if (trailerState !== s || s.muted) return;
+          ytCmd(frame, 'setVolume', [0]);
+          ytCmd(frame, 'unMute', []);
+          ytCmd(frame, 'playVideo', []);
+          s.fade = setInterval(() => {
+            if (trailerState !== s || s.muted || document.hidden) {
+              clearInterval(s.fade);
+              return;
+            }
+            s.vol = Math.min(85, s.vol + 5);
+            ytCmd(frame, 'setVolume', [s.vol]);
+            if (s.vol >= 85) clearInterval(s.fade);
+          }, 250);
+        }, 700);
+      });
+      hero.insertBefore(frame, hero.querySelector('.wordmark, h1'));
+      hero.append(controls);
+    }, 2000);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopTrailer();
+  });
   function classify(m, d) {
     const source = d['watch/providers']?.results?.IN;
     if (streaming(source)) return 'OTT';
@@ -352,10 +434,15 @@ const Library = (() => {
             )
             .join('') || 'No streaming providers confirmed.') +
           '</div><small>Availability powered by JustWatch</small>';
-        const video = d.videos?.results?.find(
-          (x) => x.site === 'YouTube' && x.type === 'Trailer' && x.official,
-        );
-        if (video) $('#trailer').innerHTML = trailerLink(video.key);
+        const results = d.videos?.results || [];
+        const video =
+          results.find((x) => x.site === 'YouTube' && x.type === 'Trailer' && x.official) ||
+          results.find((x) => x.site === 'YouTube' && x.type === 'Trailer') ||
+          results.find((x) => x.site === 'YouTube' && x.type === 'Teaser');
+        if (video) {
+          $('#trailer').innerHTML = trailerLink(video.key);
+          startTrailer(video.key, seq);
+        }
         const spoken = (d.spoken_languages || []).map((x) => x.english_name || x.name).filter(Boolean);
         $('#spoken').innerHTML = spoken.length
           ? '<small>Spoken in the title · ' + esc(spoken.join(' · ')) + '</small>'
@@ -541,6 +628,16 @@ const Library = (() => {
   async function action(v) {
     if (/^track\d+$/.test(v)) return Tracks.choose(Number(v.slice(5)));
     if (/^qual\d+$/.test(v)) return Tracks.chooseQuality(Number(v.slice(4)));
+    if (v === 'trailermute' && trailerState?.frame) {
+      trailerState.muted = !trailerState.muted;
+      clearInterval(trailerState.fade);
+      ytCmd(trailerState.frame, trailerState.muted ? 'mute' : 'unMute', []);
+      if (!trailerState.muted) ytCmd(trailerState.frame, 'setVolume', [85]);
+      const mb = $('[data-act="lib:trailermute"]');
+      if (mb) mb.innerHTML = icon(trailerState.muted ? 'mute' : 'volume');
+      return;
+    }
+    if (v === 'trailerstop') return stopTrailer();
     if (v.startsWith('sgenre:')) {
       genre = v.slice(7);
       search();
@@ -591,6 +688,7 @@ const Library = (() => {
       $('#mainAction').innerHTML = mainAction(selected.m, selected.s, selected.e);
       return;
     }
+    stopTrailer();
     Online.quick(selected.m, selected.s, ep);
   }
   return {
@@ -600,8 +698,12 @@ const Library = (() => {
     details,
     search,
     refreshIPTV,
-    cancelCheck: Tracks.stop,
+    cancelCheck() {
+      stopTrailer();
+      Tracks.stop();
+    },
     clear() {
+      stopTrailer();
       current = null;
       Tracks.clear();
     },

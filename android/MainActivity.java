@@ -108,7 +108,9 @@ public final class MainActivity extends Activity {
                     boolean player="vidarium.st".equals(host)||"embed.cinelite.st".equals(host)||"embed.vidrift.net".equals(host)||
                         "bingeapi.st".equals(host)||"mapple.fun".equals(host)||
                         "streamer.st".equals(host)||"play.aurasportsplayer.cfd".equals(host)||
-                        "streamfree.top".equals(host)||"strmfree.st".equals(host);
+                        "streamfree.top".equals(host)||"strmfree.st".equals(host)||
+                        (("www.youtube-nocookie.com".equals(host)||"www.youtube.com".equals(host)) &&
+                         uri.getPath()!=null && uri.getPath().startsWith("/embed/"));
                     return !("https".equals(uri.getScheme()) && player && uri.getUserInfo()==null && (uri.getPort()==-1 || uri.getPort()==443));
                 }
                 if(req.hasGesture() && !req.isRedirect() && EXTERNAL.matcher(url).matches()){

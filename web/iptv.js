@@ -48,6 +48,7 @@ const IPTV = (() => {
     genreList = [],
     term = '',
     pendingTerm = '',
+    pendingCat = '',
     counts = [],
     run = 0,
     busy = false,
@@ -55,7 +56,21 @@ const IPTV = (() => {
     last = 0,
     state = null,
     partial = false,
-    backupCount = 0;
+    backupCount = 0,
+    preview = null;
+  const HOME_DEFAULTS = [
+    'v6 news',
+    'tv9 telugu',
+    'ntv',
+    'etv news',
+    '10tv',
+    'sakshi',
+    'inews',
+    'tv5',
+    'etv hd',
+    'star maa hd',
+    'star maa movies hd',
+  ];
   const normName = (s) =>
     String(s || '')
       .toLowerCase()
@@ -170,10 +185,12 @@ const IPTV = (() => {
     tool('ch:refresh', 'refresh', 'Update channels') +
     '</div></div><div id="groups" class="chips"></div><div id="chGenres" class="chips genreChips"></div><small id="chStatus" role="status"></small><div id="channelRows"></div>';
   function mount() {
+    stopPreview();
     term = pendingTerm.trim().toLowerCase();
     pendingTerm = '';
     selectedGenre = '';
-    category = term ? 'all' : favorites().length ? 'fav' : 'all';
+    category = pendingCat || (term ? 'all' : favorites().length ? 'fav' : 'all');
+    pendingCat = '';
     counts = labels.map(() => per);
     paint();
     if ($('#channelSearch') && term) $('#channelSearch').value = term;
@@ -181,7 +198,155 @@ const IPTV = (() => {
   }
   function openWithQuery(q = '') {
     pendingTerm = String(q || '').trim();
+    pendingCat = '';
     navigate('iptv');
+  }
+  function openTelugu() {
+    pendingTerm = '';
+    pendingCat = '0';
+    navigate('iptv');
+  }
+  function homePicks(max = 10) {
+    if (!all.length) return [];
+    const byId = new Map(all.map((x) => [x.id, x]));
+    const picks = [];
+    const seen = new Set();
+    const push = (x) => {
+      if (!x || seen.has(x.id) || !x.urls.length) return;
+      seen.add(x.id);
+      picks.push(x);
+    };
+    // 1. User favourites FIRST in FIFO order (order they were starred).
+    for (const id of favorites()) {
+      push(byId.get(id));
+      if (picks.length >= max) return picks;
+    }
+    // 2. Requested default Telugu channels.
+    const telugu = all.filter((x) => x.g === 0 && x.urls.length);
+    const matchName = (needle) => {
+      const n = needle.toLowerCase().replace(/\s+/g, '');
+      const exact = telugu.find(
+        (x) => x.name.toLowerCase().replace(/\s+/g, '') === n && !seen.has(x.id),
+      );
+      if (exact) return exact;
+      if (needle === 'inews')
+        return telugu.find((x) => /\bi\s*news\b/i.test(x.name) && !seen.has(x.id));
+      if (needle === 'etv hd')
+        return telugu.find(
+          (x) => /\betv\s*(telugu\s*)?hd\b/i.test(x.name) && !seen.has(x.id),
+        );
+      if (needle === 'ntv')
+        return telugu.find((x) => /\bntv\b/i.test(x.name) && !seen.has(x.id));
+      return telugu.find((x) => x.name.toLowerCase().includes(needle) && !seen.has(x.id));
+    };
+    for (const needle of HOME_DEFAULTS) {
+      push(matchName(needle));
+      if (picks.length >= max) return picks;
+    }
+    // 3. Fill remaining slots with other playable Telugu channels if needed.
+    for (const x of telugu) {
+      push(x);
+      if (picks.length >= max) break;
+    }
+    return picks;
+  }
+  function homeShelfHTML() {
+    const items = homePicks(10);
+    const favSet = new Set(favorites());
+    const body = items.length
+      ? items
+          .map((x) => {
+            const fav = favSet.has(x.id);
+            const initials = x.name
+              .split(/\s+/)
+              .slice(0, 3)
+              .map((p) => p[0])
+              .join('')
+              .toUpperCase();
+            return (
+              '<button type="button" data-act="ch:telugu" class="tile homeChCard' +
+              (fav ? ' isFav' : '') +
+              '" aria-label="' +
+              esc(x.name + ' · Open Telugu IPTV') +
+              '"><span class="stationArt"><span>' +
+              esc(initials) +
+              '</span>' +
+              (x.logo
+                ? '<img loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="" src="' +
+                  esc(x.logo) +
+                  '">'
+                : '') +
+              (fav ? '<em class="favStar" aria-hidden="true">★</em>' : '') +
+              '<i class="liveChip">LIVE</i></span><b>' +
+              esc(x.name) +
+              '</b><small>' +
+              esc([x.group || 'Telugu', x.quality ? x.quality + 'p' : ''].filter(Boolean).join(' · ')) +
+              '</small></button>'
+            );
+          })
+          .join('')
+      : '<button type="button" data-act="ch:telugu" class="tile homeChCard"><span class="stationArt"><span>TV</span><i class="liveChip">LIVE</i></span><b>Telugu Live TV</b><small>Open IPTV channels</small></button>';
+    return (
+      '<section class="shelf homeIptv"><div class="rowhead"><h2>Live TV · Telugu</h2>' +
+      btn('ch:telugu', 'All Telugu' + icon('next'), 'textbtn homeSeeAll') +
+      '</div><div class="rail wides">' +
+      body +
+      '</div></section>'
+    );
+  }
+  function refreshHomeShelf() {
+    const el = $('#homeIptvShelf');
+    if (el && page === 'home') el.innerHTML = homeShelfHTML();
+  }
+  function stopPreview() {
+    if (!preview) return;
+    clearTimeout(preview.delay);
+    clearTimeout(preview.auto);
+    if (preview.frame) preview.frame.remove();
+    if (preview.note) preview.note.remove();
+    if (preview.card) preview.card.classList.remove('isPreviewing');
+    preview = null;
+  }
+  function schedulePreview(button) {
+    if (!tv || page !== 'iptv' || state || overlay || document.hidden) return;
+    const act = button?.dataset?.act || '';
+    if (!act.startsWith('ch:watch')) return;
+    const x = all[+act.slice(8)];
+    if (!x?.urls?.length) return;
+    if (preview?.button === button) return;
+    stopPreview();
+    const s = (preview = { button, x, card: button.closest('.stationWrap') || button });
+    s.delay = setTimeout(() => {
+      if (preview !== s || !tv || page !== 'iptv' || state || overlay || document.hidden) return;
+      const art = button.querySelector('.stationArt');
+      if (!art) return;
+      const frame = document.createElement('iframe');
+      frame.className = 'miniLiveFrame';
+      frame.src = 'live.html';
+      frame.title = x.name + ' preview';
+      frame.tabIndex = -1;
+      frame.setAttribute('aria-hidden', 'true');
+      frame.setAttribute('allow', 'autoplay');
+      frame.onload = () => {
+        if (preview === s)
+          frame.contentWindow?.postMessage(
+            { type: 'iptv', cmd: 'open', urls: x.urls, muted: true },
+            location.origin,
+          );
+      };
+      const note = document.createElement('i');
+      note.className = 'previewBar';
+      note.innerHTML = '<span></span>';
+      s.frame = frame;
+      s.note = note;
+      s.card.classList.add('isPreviewing');
+      art.append(frame, note);
+    }, 3000);
+    s.auto = setTimeout(() => {
+      if (preview !== s || !tv || page !== 'iptv' || state || overlay || document.hidden) return;
+      stopPreview();
+      launch(x);
+    }, 10000);
   }
   function ensureLoaded() {
     if (all.length && Date.now() - last <= 600000) return Promise.resolve(all);
@@ -241,6 +406,7 @@ const IPTV = (() => {
         }
         if (page === 'iptv') paint();
         if (page === 'search') Library.refreshIPTV();
+        if (page === 'home') refreshHomeShelf();
         return all;
       } catch {
         if (run === id) {
@@ -435,6 +601,7 @@ const IPTV = (() => {
       focusAt($('[data-act="' + active + '"]') || $('.station'), true);
   }
   function launch(x) {
+    stopPreview();
     if (!x?.urls.length) return notify('No public HTTPS stream is listed for this channel.');
     if (state) close(false);
     const s = (state = { x, prior: document.activeElement, paused: false, muted: false });
@@ -558,7 +725,9 @@ const IPTV = (() => {
   }
   function action(v) {
     if (v === 'refresh') return update();
+    if (v === 'telugu') return openTelugu();
     if (v.startsWith('group')) {
+      stopPreview();
       const def = groupDefs[+v.slice(5)];
       if (def) category = def.key;
       selectedGenre = '';
@@ -620,6 +789,15 @@ const IPTV = (() => {
     }
     return false;
   }
+  document.addEventListener('focusin', (e) => {
+    if (!tv) return;
+    const b = e.target?.closest?.('button[data-act^="ch:watch"]');
+    if (b) schedulePreview(b);
+    else stopPreview();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopPreview();
+  });
   document.addEventListener(
     'error',
     (e) => {
@@ -641,6 +819,10 @@ const IPTV = (() => {
     find,
     cardHTML,
     openWithQuery,
+    openTelugu,
+    homeShelfHTML,
+    refreshHomeShelf,
+    stopPreview,
     favorites,
     isBusy: () => busy,
     loadedCount: () => all.length,

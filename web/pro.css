@@ -894,3 +894,220 @@ button.track small {
 .actor small {
   display: block;
 }
+
+/* ---- Netflix-style pop-out cards everywhere (Movies, TV, IPTV, Sports) ---- */
+.rail {
+  padding-top: 0.75rem;
+  padding-bottom: 1.15rem;
+  margin-top: -0.45rem;
+  margin-bottom: -0.55rem;
+}
+.tile,
+.stationWrap,
+.sportCard,
+.scoreCard {
+  position: relative;
+  transform-origin: center center;
+  transition:
+    transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.22s ease,
+    background 0.22s ease,
+    border-color 0.22s ease;
+  will-change: transform;
+}
+body:not(.still):not(.low) :is(.tile, .stationWrap, .sportCard, .scoreCard):hover,
+body:not(.still):not(.low).keys :is(.tile, .sportCard, .scoreCard):focus-visible,
+body:not(.still):not(.low).keys .stationWrap:focus-within {
+  transform: translateY(-6px) scale(1.065);
+  z-index: 8;
+}
+body.tv :is(.tile, .sportCard, .scoreCard):focus,
+body.tv .stationWrap:focus-within {
+  transform: translateY(-8px) scale(1.08);
+  z-index: 12;
+  outline: none !important;
+  box-shadow: 0 22px 48px #000d, 0 0 0 2.5px #fff !important;
+  border-radius: 0.95rem;
+  background: #141923f2;
+}
+body.tv .tile:focus {
+  padding: 0.35rem;
+  margin: -0.35rem;
+}
+body.tv .stationWrap:focus-within .station {
+  outline: none !important;
+  box-shadow: none !important;
+}
+body.tv .stationWrap:focus-within .stationArt {
+  box-shadow: none;
+}
+body.tv .tile:focus .stillpic,
+body:not(.tv) :is(.tile, .sportCard):hover .stillpic,
+body:not(.tv) :is(.tile, .sportCard):hover .sportArt {
+  box-shadow: 0 18px 40px #000b;
+}
+body:not(.tv) .tile:hover > b,
+body:not(.tv) .sportCard:hover > b,
+body:not(.tv) .stationWrap:hover b {
+  color: #fff;
+}
+body.tv .rail .top:focus {
+  padding-left: 7.4%;
+}
+body.still :is(.tile, .stationWrap, .sportCard, .scoreCard),
+body.low :is(.tile, .stationWrap, .sportCard, .scoreCard) {
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile,
+  .stationWrap,
+  .sportCard,
+  .scoreCard {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+/* ---- Home IPTV · Telugu Shelf ---- */
+.homeIptv .homeChCard {
+  text-align: left;
+  display: block;
+}
+.homeIptv .homeChCard .stationArt {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  font-size: 1.5rem;
+}
+.homeIptv .homeChCard b {
+  display: block;
+  margin-top: 0.5rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.homeIptv .homeChCard small {
+  display: block;
+  margin-top: 0.14rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.homeIptv .homeChCard.isFav .stationArt {
+  box-shadow: 0 0 0 1.5px #ffca4588;
+}
+.homeIptv .homeChCard .favStar {
+  display: grid;
+}
+.liveChip {
+  position: absolute;
+  left: 0.45rem;
+  top: 0.45rem;
+  font-style: normal;
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 0.18em 0.5em;
+  border-radius: 0.35rem;
+  background: #df101b;
+  color: #fff;
+  z-index: 2;
+}
+.homeSeeAll {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  color: var(--aqua);
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+.homeSeeAll svg {
+  width: 1em;
+  height: 1em;
+}
+
+/* ---- TV-only IPTV mini preview (3s muted -> 10s fullscreen with sound) ---- */
+.miniLiveFrame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #000;
+  z-index: 3;
+  pointer-events: none;
+}
+.previewBar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: #ffffff2a;
+  z-index: 4;
+  overflow: hidden;
+}
+.previewBar span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--aqua);
+  transform-origin: left center;
+  animation: previewCountdown 7s linear forwards;
+}
+@keyframes previewCountdown {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* ---- Detail Card Auto-Playing Trailer with Slow Audio Fade-In ---- */
+.detailpic .detailTrailer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+  z-index: 0;
+}
+.detailpic.hasTrailer .detailTrailer {
+  opacity: 1;
+}
+.detailpic.hasTrailer .cover {
+  opacity: 0.15;
+  transition: opacity 0.9s ease;
+}
+.detailpic .wordmark.big,
+.detailpic h1 {
+  z-index: 2;
+}
+.detailpic::after {
+  z-index: 1;
+  pointer-events: none;
+}
+.trailerControls {
+  position: absolute;
+  right: var(--x);
+  bottom: 1.15rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  z-index: 4;
+}
+.trailerControls .round {
+  width: 2.5rem;
+  height: 2.5rem;
+  background: #0e1116cc;
+  border: 1px solid #ffffff38;
+  backdrop-filter: blur(10px);
+}
+.trailerControls .round:hover,
+.trailerControls .round:focus-visible {
+  background: #1b2230;
+  border-color: #fff;
+}

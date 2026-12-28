@@ -89,7 +89,9 @@ static HRESULT frameNavigation(ICoreWebView2*,ICoreWebView2NavigationStartingEve
        url.find(L"https://embed.cinelite.st/")!=0 && url.find(L"https://embed.vidrift.net/")!=0 &&
        url.find(L"https://bingeapi.st/")!=0 && url.find(L"https://mapple.fun/")!=0 &&
        url.find(L"https://streamer.st/")!=0 && url.find(L"https://play.aurasportsplayer.cfd/")!=0 &&
-       url.find(L"https://streamfree.top/")!=0 && url.find(L"https://strmfree.st/")!=0)
+       url.find(L"https://streamfree.top/")!=0 && url.find(L"https://strmfree.st/")!=0 &&
+       url.find(L"https://www.youtube-nocookie.com/embed/")!=0 &&
+       url.find(L"https://www.youtube.com/embed/")!=0)
         args->put_Cancel(TRUE);
     return S_OK;
 }
