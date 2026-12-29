@@ -1,24 +1,20 @@
-OTT PRO 1.3   /   Personal build
-================================
+OTT PRO   /   Player update
 
-Extract the whole ZIP before opening the app. Choose just the file for your device.
+Updating an existing checkout based on 28217b5
+Put OTT-Pro-Player-Fix.zip and import.py in reference. Keep the ZIP closed.
+Run py reference\import.py from the project root. Rebuild using your existing
+workflow or Build-All.cmd with the tools listed in README.md. The importer
+does not change installed apps or include signing credentials.
 
-Windows 10 or 11 x64
-Open OTT-Pro.exe in the extracted folder. Keep WebView2Loader.dll and web beside it.
-This personal build is unsigned. It needs the Microsoft Edge WebView2 Runtime.
-https://developer.microsoft.com/microsoft-edge/webview2/
+Fresh source tree
+Enter ott-pro, set up .env and follow README.md to build. Install OTT-Pro-TV.apk
+for Android TV, OTT-Pro-Android.apk for phones, or run OTT-Pro.exe on Windows.
+Use the same Android signing key and package ID to preserve installed profiles.
 
-Android phone or tablet, Android 9 or later
-Install OTT-Pro-Android.apk using the system installer.
-
-Android TV or Google TV, Android 9 or later
-Install OTT-Pro-TV.apk. Use the directional pad, OK and Back.
-Keep Android System WebView updated. Some TVs restrict sideloading.
-
-Upgrading from the supplied Vela 1.2 build
-Install the matching APK as an update. Keep your existing app data.
-On Windows, extract to a new directory and launch the new EXE.
-Do not delete the existing WebView profile or clear the app's storage.
+If a player shows a verification QR code, do not scan it. Open playback
+options with Up or Down or the gear. Select Block to exit and exclude that
+player on this profile. Press Back first if the video has focus.
+See PLAYER-GUIDE.md for recovery, switching and watch history.
 
 Choose a profile or create one. Select languages in order of preference.
 For Telugu audio first, select Telugu before any other language.
@@ -29,8 +25,8 @@ an extra click. Use the gear for Change player. On TV, press Up for the menu.
 The app needs internet for discovery, player checks and IPTV. Settings lets you
 disable automatic audio checks. Afterglow in Settings tests local playback.
 
-Keep this ZIP private. The supplied TMDB key can be read from it and the APKs.
+Keep builds private. Packaged API credentials can be read from them.
 External players and channels may show advertising or have access restrictions.
 Use only content and services you are authorised to access.
 
-See README.md, PLAYER-GUIDE.md and TEST-RESULTS.txt for details.
+See README.md and PLAYER-GUIDE.md for details.

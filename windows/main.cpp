@@ -88,12 +88,32 @@ static HRESULT frameNavigation(ICoreWebView2*,ICoreWebView2NavigationStartingEve
     if(url!=L"about:blank" && url!=L"https://ottpro.example/live.html" && url.find(L"https://vidarium.st/")!=0 &&
        url.find(L"https://embed.cinelite.st/")!=0 && url.find(L"https://embed.vidrift.net/")!=0 &&
        url.find(L"https://bingeapi.st/")!=0 && url.find(L"https://mapple.fun/")!=0 &&
+       url.find(L"https://player.anthra.to/")!=0 && url.find(L"https://web.nxsha.app/")!=0 &&
+       url.find(L"https://4movie.in/")!=0 &&
        url.find(L"https://streamer.st/")!=0 && url.find(L"https://play.aurasportsplayer.cfd/")!=0 &&
        url.find(L"https://streamfree.top/")!=0 && url.find(L"https://strmfree.st/")!=0 &&
        url.find(L"https://www.youtube-nocookie.com/embed/")!=0 &&
        url.find(L"https://www.youtube.com/embed/")!=0)
         args->put_Cancel(TRUE);
     return S_OK;
+}
+// These two resource filters only match the reported QR domain and its subdomains.
+// Navigation, new-window and download policies remain independent of this rule.
+static HRESULT denyReportedHost(ICoreWebView2* view, ICoreWebView2WebResourceRequestedEventArgs* args){
+    ICoreWebView2_2* view2=nullptr;
+    HRESULT hr=view->QueryInterface(guid(L"{9E8F0CF8-E670-4B5E-B2BC-73E061E3184C}"),(void**)&view2);
+    if(FAILED(hr))return hr;
+    ICoreWebView2Environment* env=nullptr;
+    hr=view2->get_Environment(&env);
+    view2->Release();
+    if(FAILED(hr))return hr;
+    ICoreWebView2WebResourceResponse* response=nullptr;
+    hr=env->CreateWebResourceResponse(nullptr,403,L"Blocked",L"Cache-Control: no-store",&response);
+    env->Release();
+    if(FAILED(hr))return hr;
+    hr=args->put_Response(response);
+    response->Release();
+    return hr;
 }
 static HRESULT noPopup(ICoreWebView2*,ICoreWebView2NewWindowRequestedEventArgs* a){return a->put_Handled(TRUE);}
 static HRESULT noPermission(ICoreWebView2*,ICoreWebView2PermissionRequestedEventArgs* a){return a->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY);}
@@ -132,6 +152,10 @@ static HRESULT ready(HRESULT result,ICoreWebView2Controller* c){
         [&](auto cb){return browser->add_NavigationStarting(cb,&token);}));
     ok &= SUCCEEDED(listen<ICoreWebView2NavigationStartingEventHandler>(L"{9adbe429-f36d-432b-9ddc-f8881fbd76e3}",frameNavigation,
         [&](auto cb){return browser->add_FrameNavigationStarting(cb,&token);}));
+    ok &= SUCCEEDED(browser->AddWebResourceRequestedFilter(L"https://gurlleviter.cyou/*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL));
+    ok &= SUCCEEDED(browser->AddWebResourceRequestedFilter(L"https://*.gurlleviter.cyou/*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL));
+    ok &= SUCCEEDED(listen<ICoreWebView2WebResourceRequestedEventHandler>(L"{ab00b74c-15f1-4646-80e8-e76341d25d71}",denyReportedHost,
+        [&](auto cb){return browser->add_WebResourceRequested(cb,&token);}));
     ok &= SUCCEEDED(listen<ICoreWebView2NewWindowRequestedEventHandler>(L"{d4c185fe-c81c-4989-97af-2d3fa7ab5651}",noPopup,
         [&](auto cb){return browser->add_NewWindowRequested(cb,&token);}));
     ok &= SUCCEEDED(listen<ICoreWebView2PermissionRequestedEventHandler>(L"{15e1c6a3-c72a-4df3-91d7-d097fbec6bfd}",noPermission,

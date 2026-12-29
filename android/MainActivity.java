@@ -132,6 +132,7 @@ public final class MainActivity extends Activity {
                     String host=uri.getHost();
                     boolean player="vidarium.st".equals(host)||"embed.cinelite.st".equals(host)||"embed.vidrift.net".equals(host)||
                         "bingeapi.st".equals(host)||"mapple.fun".equals(host)||
+                        "player.anthra.to".equals(host)||"web.nxsha.app".equals(host)||"4movie.in".equals(host)||
                         "streamer.st".equals(host)||"play.aurasportsplayer.cfd".equals(host)||
                         "streamfree.top".equals(host)||"strmfree.st".equals(host)||
                         (("www.youtube-nocookie.com".equals(host)||"www.youtube.com".equals(host)) &&
@@ -149,7 +150,9 @@ public final class MainActivity extends Activity {
                 if(!"https".equals(u.getScheme()) || u.getUserInfo()!=null || u.getHost()==null) return deny();
                 if(!HOST.equals(u.getHost())){
                     if(req.isForMainFrame()) return deny();
-                    // Parent CSP allows five player origins. Their own subresources are external HTTPS.
+                    String remoteHost=u.getHost().toLowerCase(java.util.Locale.ROOT);
+                    if(remoteHost.equals("gurlleviter.cyou")||remoteHost.endsWith(".gurlleviter.cyou"))return deny();
+                    // The parent CSP limits frame origins. Subresources can still be remote HTTPS.
                     return null;
                 }
                 String path=u.getPath();

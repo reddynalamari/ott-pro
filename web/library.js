@@ -655,6 +655,7 @@ const Library = (() => {
     const { m, s, e, selected } = current;
     if (update) $('#mainAction').innerHTML = mainAction(m, s, e);
     if (
+      profile.blockedPlayers?.includes('vidrift') ||
       profile.skipChecks ||
       selected !== 'VidRift' ||
       unavailable(m) ||
@@ -830,6 +831,7 @@ const Library = (() => {
     details,
     search,
     refreshIPTV,
+    selection: () => (current ? { season: current.s, episode: current.e, fromDetails: true } : null),
     cancelCheck() {
       stopTrailer();
       Tracks.stop();

@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 
 web=Path(__file__).resolve().parents[1]/'web'
 base="https://ottpro.example"
-origins={'vidarium.st','embed.cinelite.st','embed.vidrift.net','bingeapi.st','mapple.fun'}
+origins={'vidarium.st','embed.cinelite.st','embed.vidrift.net','bingeapi.st','mapple.fun','player.anthra.to','web.nxsha.app','4movie.in'}
 calls=[]
 errors=[]
 def serve(route):
@@ -65,6 +65,120 @@ def first(browser,x,y,suffix):
     for a in ['create','continue','lang:te','continue','continue']:
         p.locator('[data-act="'+a+'"]').first.click()
     return p
+
+def test_recovery(browser):
+    global page
+    page=first(browser,960,540,'?tv=1')
+    # Delay only the two watchdogs. All provider documents are local HTML fixtures.
+    page.evaluate("""() => {
+      const original=window.setTimeout.bind(window);
+      window.setTimeout=(fn,ms,...args)=>original(fn,ms===16000?850:ms===30000?1800:ms,...args);
+      profile.online.provider='anthra';
+      window.startTest=()=>Online.quick({id:'t84958',title:'Sample series',genres:[],lang:'te'},2,3);
+      window.startTest();
+    }""")
+    page.wait_for_selector('#onlineFrame')
+    assert calls[-1].path=='/tv/84958/2/3'
+    assert dict(type='hello',v=1,source='anthra-host') in inbox()
+    def anthra(event,**kwargs):
+        tx(dict(source='anthra',v=1,type=event,**kwargs))
+    ident=dict(tmdbId=84958,seasonNumber=2,episodeNumber=3,titleId='tv-84958',episodeId='s2e3')
+    anthra('ready')
+    anthra('state',paused=True,currentTime=95,duration=1000,**ident)
+    page.wait_for_selector('.oscreen.recovery')
+    assert not page.evaluate('profile.history.length')
+    assert page.evaluate('document.activeElement.dataset.act')=='online:next'
+    assert page.locator('#onlineFrame').is_hidden()
+    snap('tv-recovery')
+    page.evaluate('window.ottBack()')
+    assert not page.locator('#onlineFrame').count()
+    page.evaluate('window.startTest()')
+    page.wait_for_selector('#onlineFrame')
+    anthra('ready')
+    anthra('episode',**ident)
+    anthra('state',paused=False,currentTime=123,duration=1000,**ident)
+    assert page.evaluate('profile.history[0].time')==123
+    page.keyboard.press('ArrowRight')
+    assert inbox()[-1]==dict(type='seek',time=133,v=1,source='anthra-host')
+    anthra('error',message='See https://untrusted.invalid/verify')
+    assert 'untrusted' not in page.locator('.odrawer').inner_text()
+    page.keyboard.press('Enter')
+    page.wait_for_selector('#onlineFrame:visible')
+    assert calls[-1].hostname=='web.nxsha.app' and calls[-1].path=='/embed/tv/84958/2/3'
+    assert page.locator('#onlineFrame').count()==1
+    q=parse_qs(calls[-1].query)
+    assert q['lang']==['te'] and q['parent_origin']==[base] and q['history_id']==['ottpro:t84958']
+    assert inbox()[0]['type']=='nxsha:subscribe'
+    def nx(event,seq,seconds=None,sid='session-1',ep=3):
+        tx(dict(type='nxsha:history',version=1,event=event,sessionId=sid,sequence=seq,historyId='ottpro:t84958',
+                media=dict(type='tv',id='84958',season=2,episode=ep),capabilities={'seek':True},
+                playback=None if seconds is None else dict(duration=900,currentTime=seconds,paused=False)))
+    nx('ready',1)
+    assert inbox()[-1]==dict(type='nxsha:seek',version=1,historyId='ottpro:t84958',sessionId='session-1',currentTime=123)
+    nx('ready',2)
+    assert len([x for x in inbox() if x['type']=='nxsha:seek'])==1
+    nx('progress',4,150)
+    nx('progress',3,320)
+    assert page.evaluate('profile.history[0].time')==150
+    nx('ready',1,sid='session-2',ep=4)
+    nx('progress',2,75,'session-2',4)
+    nx('ready',6)
+    nx('progress',7,800)
+    saved=page.evaluate('profile.history[0]')
+    assert saved['time']==75 and saved['online']['episode']==4
+    nx('unsupported',3,sid='session-2',ep=4)
+    page.keyboard.press('ArrowDown')
+    assert page.evaluate('document.activeElement.dataset.act')=='online:next'
+    page.keyboard.press('Enter')
+    page.wait_for_selector('#onlineFrame:visible')
+    assert calls[-1].hostname=='4movie.in' and calls[-1].path=='/embed/tv/84958/2/4'
+    assert inbox()==[] and not calls[-1].query
+    page.wait_for_timeout(900)
+    assert not page.locator('.odrawer').is_visible()
+    page.keyboard.press('ArrowUp')
+    click('online:retry')
+    assert page.input_value('#oseason')=='2' and page.input_value('#oepisode')=='4'
+    assert page.input_value('#ostart')=='75'
+    click('online:anthra')
+    u=launch()
+    assert u.path=='/tv/84958/2/4' and parse_qs(u.query)['t']==['75']
+    page.keyboard.press('ArrowDown')
+    assert page.locator('.odrawer').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
+    # The block button must be reachable using only Down.
+    for _ in range(6):
+        if page.evaluate('document.activeElement.dataset.act')=='online:block':break
+        page.keyboard.press('ArrowDown')
+    assert page.evaluate('document.activeElement.dataset.act')=='online:block'
+    page.keyboard.press('Enter')
+    assert not page.locator('#onlineFrame').count()
+    assert page.evaluate("profile.blockedPlayers.includes('anthra') && profile.online.provider==='nxsha'")
+    page.reload()
+    click('user:0')
+    click('go:settings')
+    click('online:prefs')
+    assert not page.locator('[data-act="online:anthra"]').count()
+    click('close')
+    click('online:restore')
+    assert page.evaluate('profile.blockedPlayers.length')==0
+    page.evaluate("""()=>{profile.remember=false;Online.quick({id:'m550',title:'Sample',genres:[],lang:'te'})}""")
+    page.wait_for_selector('#onlineFrame')
+    assert 'history' not in calls[-1].query and 'parent_origin' not in calls[-1].query and inbox()==[]
+    page.evaluate('window.ottBack()')
+    page.close()
+    print('PASS TV startup timeout, untrusted text, Back, one-frame retry, episode and position transfer, provider blocking, history isolation.')
+    for w,h in [(320,628),(393,852),(1440,900)]:
+        page=first(browser,w,h,'?mobile=1' if w<600 else '')
+        page.evaluate("""()=>{profile.online.provider='anthra';Online.quick({id:'m550',title:'Sample',genres:[],lang:'te'})}""")
+        page.wait_for_selector('#onlineFrame')
+        anthra('error',message='failure')
+        page.wait_for_selector('.oscreen.recovery')
+        assert page.locator('.odrawer').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
+        snap('recovery-'+str(w))
+        click('online:block')
+        assert not page.locator('#onlineFrame').count()
+        page.close()
+    print('PASS Mobile, small phone and laptop recovery layouts. Block removes the active iframe.')
+
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.getenv('CHROME') or None)
     page=first(browser,1440,900,'')
@@ -246,6 +360,9 @@ with sync_playwright() as pw:
             assert page.locator('[data-act="online:vidarium"]').get_attribute('aria-pressed')=='true'
         assert page.evaluate("document.querySelector('.onlineForm').scrollWidth <= document.querySelector('.onlineForm').clientWidth+1")
         if label=='tv':
+            # Eight players occupy two rows on a TV.
+            page.keyboard.press('ArrowDown')
+            assert page.evaluate('document.activeElement.dataset.act')=='online:anthra'
             page.keyboard.press('ArrowDown')
             assert page.evaluate('document.activeElement.id')=='ostart'
             page.keyboard.press('ArrowRight')
@@ -277,6 +394,7 @@ with sync_playwright() as pw:
         page.keyboard.press('Escape')
         assert page.locator('#onlineFrame').count()==0
         page.close()
+    test_recovery(browser)
     assert not errors,errors
     print('PASS Phone, compact phone and TV player launch and exit. No external requests were allowed.')
     browser.close()

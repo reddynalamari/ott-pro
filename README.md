@@ -1,22 +1,29 @@
-# OTT Pro 1.3
+# OTT Pro · Player update
 
-The complete source and three personal builds are included. Start with [START-HERE.txt](START-HERE.txt). The supplied TMDB v3 key is embedded in `web/config.js` and both APKs. Anyone who receives a copy can extract it. Keep these files private.
+This archive contains source code. To update an existing checkout based on `28217b5`, put the unopened `OTT-Pro-Player-Fix.zip` and its matching `import.py` inside `reference`. Run these from the repository root in Windows.
 
-## Run the included builds
+```bat
+py reference\import.py --check
+py reference\import.py
+```
 
-Extract the entire archive to a folder you control. No developer tools or credential entry are needed to run the included builds.
+The optional first command checks for conflicts without writing files. The updater verifies the archive, backs up changed files under `reference/ott-backups` and preserves unrelated changes. Run `py reference\import.py --rollback` before editing the updated files to undo it. To start from scratch, extract the archive and enter `ott-pro`. Configure your own local `.env` as shown in `.env.example`. Never commit local credentials.
+
+## Build and install
+
+Use the existing release workflow or the build steps below. Updating source alone does not change an installed app. Keep the existing Android signing key and package ID, and use a version code higher than the installed build to retain profile data. Build outputs are listed below.
 
 | Platform | Open or install | Requirements |
 | --- | --- | --- |
-| Windows | `OTT-Pro.exe` | Updated Windows 10 or 11 x64 and [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Keep `web/` and `WebView2Loader.dll` next to the executable. |
+| Windows | `OTT-Pro.exe` | Updated Windows 10 or 11 x64 and [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The executable embeds its assets and loader. |
 | Android phone or tablet | `OTT-Pro-Android.apk` | Android 9+ and an updated Android System WebView |
 | Android TV or Google TV | `OTT-Pro-TV.apk` | Android TV 9+ with Leanback and an updated Android System WebView |
 
-The supplied Android apps keep the corresponding Vela 1.2 package names and signing certificate. Use the matching APK to update without uninstalling. Windows uses the existing profile folder. Save any customised `web/sources.js` before changing folders.
+Use the matching Android build for your device. Keep signing keys private. Windows builds are unsigned by default. Run the native apps to use their embedded HTTPS origins and navigation protections.
 
-The Android builds use separate package names. Install the one for your device. Some managed devices block installation from outside the store. Use your standard package installer and respect device policy. Use the native launchers. Local file URLs do not reproduce the HTTPS origin used for live TV.
+## Playback recovery
 
-Windows has no publisher signature. The Android builds use a self-signed certificate for personal installation. The private signing key is excluded. A rebuild signed with your own key cannot update the included Android build in place. Uninstalling erases that installation’s local profiles. For ongoing development, begin with your own signed build and keep that key private.
+Open the gear or use Up or Down on a TV to change or block a provider. Do not scan a player verification QR code. See the [player guide](PLAYER-GUIDE.md) for remote instructions and provider-specific limits.
 
 ## Discover and play
 
@@ -26,7 +33,7 @@ Windows has no publisher signature. The Android builds use a self-signed certifi
 4. Ranking considers release or first-air date, language order, genre, title type, vote volume and ratings. The app looks up IMDb ratings for a limited group of titles and keeps them for a day. TMDB scores carry their own label. Dates describe original release or first air, which may precede streaming availability.
 5. Search accepts a movie or show title or IMDb ID. It compares the displayed and original titles, folds Latin accents and repeated vowels and keeps people’s filmographies out. If several titles start with the query, additional substring matches appear behind a separate button. **In cinemas** uses a recent Indian theatrical release within 60 days without a listed streaming, rent, buy or digital release. It does not check local showtimes. Uncertain records stay unconfirmed.
 6. Open a card for cast photos, release details, provider links and the episode browser. TV episodes display stills, duration, synopsis, progress or air date when provided. A future episode cannot be launched from its row. Select a different season with the dropdown or Left and Right on the focused selector.
-7. The [player guide](PLAYER-GUIDE.md) explains server checks, audio priority, overrides and the five integrations. The app supplies no streaming rights or subscriptions. Only use sources you have permission to access.
+7. The [player guide](PLAYER-GUIDE.md) explains server checks, audio priority, overrides and the eight integrations. The app supplies no streaming rights or subscriptions. Only use sources you have permission to access.
 
 ## IPTV
 
@@ -52,7 +59,7 @@ const SOURCES = Object.freeze({
 });
 ```
 
-Windows loads the edited file when relaunched. Rebuild Android to include changes. The latest watched episode and position are remembered per title. If you edit an episode list, keep its order stable or clear watch history.
+Rebuild both Windows and Android after editing packaged files. The latest watched episode and position are remembered per title. If you edit an episode list, keep its order stable or clear watch history.
 
 ### Direct player controls
 
@@ -99,7 +106,7 @@ python3 tools/android.py
 python3 tools/checksums.py
 ```
 
-The Android script uses AAPT2, javac, D8, zipalign and apksigner. It reads ANDROID_HOME or ANDROID_SDK_ROOT. BUILD_TOOLS and ANDROID_JAR can override individual paths. On first local build it creates a signing key and a separate password file under the user's .vela-build directory. Restrict access to this directory and back it up privately. To use an existing signing key, set VELA_KEYSTORE and VELA_PASS securely in the build environment. The script expects one signing alias and the same key and store password.
+The Android script uses AAPT2, javac, D8, zipalign and apksigner. It reads ANDROID_HOME or ANDROID_SDK_ROOT. BUILD_TOOLS and ANDROID_JAR can override individual paths. On first local build it creates a signing key and a separate password file under the user's .ottpro-build directory. Restrict access to this directory and back it up privately. To use an existing signing key, set OTTPRO_KEYSTORE and OTTPRO_PASS securely in the build environment. The script expects one signing alias and the same key and store password.
 
 ### Verification
 
@@ -120,7 +127,7 @@ g++ -std=c++17 -O3 -ffast-math tools/afterglow.cpp -o /tmp/ott-render
 /tmp/ott-render | ffmpeg -f rawvideo -pixel_format rgb24 -video_size 1280x720 -framerate 24 -i - -c:v libx264 -threads 4 -preset veryfast -crf 18 -pix_fmt yuv420p -movflags +faststart web/art/afterglow.mp4
 ```
 
-**Build verification performed** — Cross-compiled the Win32 x64 executable with MinGW-w64. Compiled and signed both APKs using Android SDK 35. Checked APK signatures, alignment, permissions, launcher metadata, packaged asset parity, Windows executable structure and shared UI behaviour in Chromium. See TEST-RESULTS.txt. A separate Chromium check loaded authenticated TMDB results, artwork and IMDb scores. Physical Windows, Android and TV launches, real provider playback, token and party services, third-party link handling and the Visual Studio build path remain unverified.
+The browser tests use local fixtures for all eight players. They check message validation, recovery with a D-pad, profile blocking, progress and switching. They cannot establish live stream availability or physical TV compatibility. TEST-RESULTS.txt describes the original release.
 
 ## Credits and source documentation
 

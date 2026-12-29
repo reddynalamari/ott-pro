@@ -681,3 +681,118 @@ body .familyReviewHelp p {
 body.tv .dialog.details {
   scroll-padding-top: 4rem;
 }
+
+/* One frame, one menu, controls sized for D-pad navigation. */
+body .onlineForm .oproviders {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+  border-radius: 1.4rem;
+  padding: 0.52rem;
+}
+body .onlineForm .osource {
+  min-height: 2.5rem;
+}
+body .oscreen.recovery .oframebox {
+  visibility: hidden;
+}
+body .oscreen.recovery {
+  background: #090c11;
+}
+body .oscreen.recovery .odrawer {
+  margin-inline: auto;
+  left: 0;
+  right: 0;
+}
+body .odrawer {
+  overscroll-behavior: contain;
+}
+body .odrawer .recoveryChoices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.72rem;
+  margin-block: 1rem;
+}
+body .recoveryChoices .pill {
+  margin: 0;
+  width: 100%;
+  min-height: 2.6rem;
+  padding-inline: 0.5rem;
+  white-space: normal;
+}
+body .recoveryChoices small,
+body .recoveryChoices b,
+body .recoveryChoices [data-act='online:block'] {
+  grid-column: 1/-1;
+}
+body .recoveryChoices small {
+  line-height: 1.45;
+  color: #f6cf9b;
+}
+#recoveryMessage {
+  display: none;
+}
+.recovery #recoveryMessage {
+  display: block;
+}
+body .recoveryChoices [data-act='online:block']:not(:focus) {
+  color: #ffb5ad;
+  background: #582f34;
+}
+body .odrawer #drawerStatus,
+body .odrawer #odiagnostic {
+  display: block;
+  line-height: 1.5;
+}
+body .recovery #drawerStatus {
+  display: none;
+}
+body .odrawer .pill:focus-visible,
+body.tv .odrawer button:focus {
+  outline: 3px solid white;
+  outline-offset: 3px;
+  background: white;
+  color: #101419;
+}
+@media (max-width: 660px) {
+  body:not(.tv) .onlineForm .oproviders {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  body .odrawer {
+    padding-bottom: 2rem;
+  }
+}
+
+body .oscreen .playerMenu[hidden],
+.odrawer .errorHeading,
+.recovery .normalHeading,
+.recovery .extraControls {
+  display: none !important;
+}
+.recovery .odrawer .errorHeading {
+  display: inline !important;
+}
+body .oscreen.recovery .odrawer {
+  margin-block: auto;
+  height: fit-content;
+  max-height: 94%;
+  padding-bottom: 1.25rem;
+  width: min(92%, 31rem);
+  overflow-wrap: anywhere;
+}
+body .oscreen.recovery .recoveryChoices {
+  margin-bottom: 0;
+}
+body .oscreen.recovery .orow h2 {
+  margin: 0;
+  font-size: 1.45rem;
+}
+body.tv .recovery .recoveryChoices .pill {
+  font-size: 1.02rem;
+  min-height: 2.9rem;
+}
+body.tv .recovery .recoveryChoices small {
+  font-size: 0.96rem;
+}
+body .oscreen.recovery #odiagnostic {
+  color: #b5c2c9;
+}

@@ -262,6 +262,7 @@ function drawSetup(action) {
         .join('') +
       '</div><h3>Default player</h3><div class="chips playerchoices">' +
       Object.entries(Players.providers)
+        .filter(([p]) => !draft.blockedPlayers?.includes(p))
         .map(([k, x]) =>
           btn(
             'preferred:' + k,
@@ -742,8 +743,21 @@ function settingsHTML() {
       'online:prefs',
       'Default player',
       'Playback settings for ' + profile.name,
-      Players.providers[profile.online?.provider]?.name || 'VidRift',
+      profile.blockedPlayers?.includes(profile.online?.provider)
+        ? 'Blocked'
+        : Players.providers[profile.online?.provider]?.name || 'VidRift',
     ) +
+    (profile.blockedPlayers?.length
+      ? setting(
+          'online:restore',
+          'Blocked players',
+          profile.blockedPlayers
+            .map((key) => Players.providers[key]?.name)
+            .filter(Boolean)
+            .join(', '),
+          'Reset all',
+        )
+      : '') +
     setting(
       'scan',
       'Check audio on open',
@@ -941,7 +955,7 @@ async function act(button) {
   if (a === 'remoteHelp')
     return openLayer(
       'familyReviewHelp',
-      '<h2>Using the remote</h2><p><b>OK</b> opens a card. On a movie, use OK to play or pause. Left and Right seek. Up or Down opens playback options.</p><p><b>Live TV</b> · Use Up or Down to change channels and Right or Left to select a control. Press OK to reveal hidden controls.</p><p><b>Episodes</b> · Select a season with OK. Press Right to choose an episode or Left to return to seasons.</p><p><b>Back</b> closes the current view. Home and Volume work as usual.</p>' +
+      '<h2>Using the remote</h2><p><b>OK</b> opens a card. On a movie, use OK to play or pause. Left and Right seek. Up or Down opens playback options. If you see a verification QR code, leave it alone. Choose Block player or press Back to exit.</p><p><b>Live TV</b> · Use Up or Down to change channels and Right or Left to select a control. Press OK to reveal hidden controls.</p><p><b>Episodes</b> · Select a season with OK. Press Right to choose an episode or Left to return to seasons.</p><p><b>Back</b> closes the current view. Home and Volume work as usual.</p>' +
         pill('close', 'Got it', 'done', 'primary'),
     );
   if (a === 'performance') return Experience.setMode(v);

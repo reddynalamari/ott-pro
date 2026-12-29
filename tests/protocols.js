@@ -5,10 +5,7 @@ const url = (kind, id, s, e, pr = 'vidarium') =>
   new URL(p.link(pr, { ...p.identify(kind, id), season: s, episode: e }));
 const tv = { ...p.identify('tv', '1396'), season: 1, episode: 2 };
 assert.equal(url('movie', 'themoviedb.org/movie/7660076600').pathname, '/embed/movie/7660076600');
-assert.equal(
-  url('movie', 'https://www.themoviedb.org/movie/76600-avatar').pathname,
-  '/embed/movie/76600',
-);
+assert.equal(url('movie', 'https://www.themoviedb.org/movie/76600-avatar').pathname, '/embed/movie/76600');
 assert.equal(url('movie', 'tt1630029').pathname, '/embed/movie/tt1630029');
 assert.equal(url('tv', 'https://imdb.com/title/tt0903747/', 1, 2).pathname, '/embed/tv/tt0903747/1/2');
 assert.equal(url('tv', '1396').pathname, '/embed/tv/1396');
@@ -152,6 +149,102 @@ for (const [pr, data] of [
   assert.equal(p.receive(pr, tv, good, { source: bad, origin, data }), null);
   assert.equal(p.receive(pr, tv, good, { source: good, origin: origin + '.invalid', data }), null);
 }
-console.log(
-  'PASS Five providers, extra BingeAPI and Mapple commands, ID restrictions and source isolation',
-);
+console.log('PASS Five providers, extra BingeAPI and Mapple commands, ID restrictions and source isolation');
+
+{
+  const content = { ...p.identify('tv', '84958'), season: 2, episode: 3 };
+  const frame = {};
+  const receive = (k, d, source = frame, origin = p.provider(k).origin) =>
+    p.receive(k, content, frame, { source, origin, data: d });
+  const play = new URL(
+    p.link('anthra', content, { color: 'F0F1F3' }, { t: 125, torbox: 'do-not-send', party: 'abc' }),
+  );
+  assert.equal(play.origin, 'https://player.anthra.to');
+  assert.equal(play.pathname, '/tv/84958/2/3');
+  assert.deepEqual([...play.searchParams.keys()].sort(), ['autoplay', 'color', 't']);
+  assert.equal(play.searchParams.get('t'), '125');
+  assert.equal(url('anime', '16498', null, null, 'anthra').pathname, '/anime/16498/1');
+  assert.equal(url('movie', '550', null, null, 'anthra').pathname, '/movie/550');
+  assert.equal(url('movie', '550', null, null, 'nxsha').pathname, '/embed/movie/550');
+  assert.equal(url('tv', '84958', 2, 3, 'fourmovie').href, 'https://4movie.in/embed/tv/84958/2/3');
+  assert.equal(p.link('fourmovie', p.identify('movie', '872585')), 'https://4movie.in/embed/movie/872585');
+  assert.equal(
+    new URL(p.link('anthra', content, { autoplay: false, resume: false })).searchParams.get('t'),
+    '0',
+  );
+  assert.throws(() => p.link('anthra', content, {}, { t: 172801 }));
+  for (const k of ['anthra', 'nxsha', 'fourmovie']) {
+    assert.throws(() => url('tv', '123', 0, 2, k));
+    assert.throws(() => url('mal', '22', null, 1, k));
+  }
+  for (const k of ['nxsha', 'fourmovie']) {
+    assert.throws(() => url('anime', '16498', null, 2, k));
+    assert.throws(() => p.command(k, 'play'));
+  }
+  assert.equal(p.command('anthra', 'state').type, 'hello');
+  assert.deepEqual(p.command('anthra', 'seek', 125), {
+    source: 'anthra-host',
+    v: 1,
+    type: 'seek',
+    time: 125,
+  });
+  assert.equal(p.command('anthra', 'mute', true).muted, true);
+  assert.equal(p.command('anthra', 'volume', 0.7).volume, 0.7);
+  assert.throws(() => p.command('anthra', 'episode', { season: 1, episode: 1 }));
+  const state = {
+    v: 1,
+    source: 'anthra',
+    type: 'state',
+    tmdbId: 84958,
+    seasonNumber: 2,
+    episodeNumber: 3,
+    paused: false,
+    currentTime: 960,
+    duration: 1000,
+    completed: true,
+  };
+  const parsed = receive('anthra', state);
+  assert.equal(parsed.time, 960);
+  assert.equal(parsed.completed, true);
+  assert.equal(parsed.episode, 3);
+  assert.equal(receive('anthra', state, {}), null);
+  assert.equal(receive('anthra', state, frame, 'https://player.anthra.to.example.org'), null);
+  for (const diff of [
+    { source: 'other' },
+    { type: 'other' },
+    { v: 2 },
+    { currentTime: Infinity },
+    { duration: -1 },
+    { seasonNumber: 0 },
+    { episodeNumber: 1.5 },
+    { tmdbId: 1 },
+  ])
+    assert.equal(receive('anthra', { ...state, ...diff }), null);
+  const nx = {
+    type: 'nxsha:history',
+    version: 1,
+    event: 'progress',
+    historyId: 'ottpro:t84958',
+    sessionId: 'abc',
+    sequence: 3,
+    media: { type: 'tv', id: '84958', season: 2, episode: 3 },
+    playback: { currentTime: 114, duration: 250, paused: false },
+  };
+  assert.equal(receive('nxsha', nx).time, 114);
+  for (const diff of [
+    { media: { ...nx.media, id: '4321' } },
+    { historyId: 'other' },
+    { sessionId: '' },
+    { sequence: 0 },
+    { playback: null },
+    { playback: { ...nx.playback, currentTime: 300 } },
+  ])
+    assert.equal(receive('nxsha', { ...nx, ...diff }), null);
+  assert.equal(receive('nxsha', nx, {}), null);
+  assert.equal(receive('nxsha', nx, frame, 'https://nxsha.space'), null);
+  assert.equal(receive('fourmovie', nx), null);
+  assert(!p.link('nxsha', content, {}, { parent: 'https://bad.test/path' }).includes('history'));
+  console.log(
+    'PASS Anthra, Nxsha and 4Movie routes, command limits, time validation, secret isolation and sender checks.',
+  );
+}

@@ -242,7 +242,7 @@ const Tracks = (() => {
   }
   function start(c) {
     stop();
-    if (!$('#tracks') || !sessionToken) return;
+    if (profile.blockedPlayers?.includes('vidrift') || !$('#tracks') || !sessionToken) return;
     if (profile.low && plans(c, profile.langs).length) return render(c, 'Recently checked');
     const box = $('#probe');
     if (!box) return;

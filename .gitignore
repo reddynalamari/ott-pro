@@ -41,5 +41,6 @@ Desktop.ini
 
 # Local source update downloads and automatic backups
 /reference/OTT-Pro-Update*.zip
+/reference/OTT-Pro-Player-Fix*.zip
 /reference/import.py
 /reference/ott-backups/

@@ -65,16 +65,36 @@ const Online = (() => {
   ];
   const num = (id, label, v, ph = '') =>
     field(id, label, v, ph, 'number', 'min="0" max="604800" step="1" inputmode="numeric"');
-  function configure(item = null, record = null, mode = 'title') {
+  // A retry is always a user action. No parallel fallback players or cross-provider tokens.
+  const retryOrder = ['anthra', 'nxsha', 'fourmovie', 'vidarium', 'cinelite', 'vidrift', 'binge', 'mapple'];
+  const blocked = (p) => profile.blockedPlayers?.includes(p) || false;
+  const usable = (p, c) => !blocked(p) && Players.supports(p, c);
+  const alternative = (c, tried = []) => retryOrder.find((p) => usable(p, c) && !tried.includes(p));
+  const noPlayer = 'No compatible player. Check blocked players in Settings.';
+  const bridge = () => ({ tv, parent: profile.remember ? location.origin : '', audio: profile.langs?.[0] });
+  const nativeControls = (p) => ['fourmovie', 'nxsha', 'mapple'].includes(p);
+  function configure(item = null, record = null, mode = 'title', selected = null) {
     const history = record || profile.history.find((h) => h.item.id === item?.id && h.online);
-    const prior = history?.online;
+    const prior = selected || history?.online;
     let provider = profile.online?.provider || prior?.provider || 'vidrift';
     if (!Object.hasOwn(Players.providers, provider)) provider = 'vidrift';
     const content = item ? Players.fromKey(item.id) : null;
-    if (content?.mal || (content?.id.startsWith('tt') && provider !== 'binge')) provider = 'vidarium';
+    if (content && prior) Object.assign(content, Players.episodeNumbers(prior));
+    if (!usable(provider, content)) provider = alternative(content);
+    if (!provider && mode !== 'manual') return notify(noPlayer);
+    provider ||= 'vidrift';
     const kind = content?.mal ? 'mal' : content?.kind || 'movie';
     const o = Players.options(profile.online?.options);
-    form = { item, mode, provider, history: prior ? history : null };
+    form = {
+      item,
+      mode,
+      provider,
+      history: history || null,
+      fromDetails: !!selected?.fromDetails,
+      start: selected?.start,
+      season: selected?.season,
+      episode: selected?.episode,
+    };
     const prefs = mode === 'prefs',
       manual = mode === 'manual';
     const episodeBox =
@@ -106,6 +126,7 @@ const Online = (() => {
           : '') +
         '<div class="oproviders">' +
         Object.entries(Players.providers)
+          .filter(([key]) => !blocked(key))
           .map(([k, v]) => btn('online:' + k, esc(v.name), 'osource'))
           .join('') +
         '</div>' +
@@ -116,8 +137,8 @@ const Online = (() => {
             num(
               'ostart',
               'Start at · seconds',
-              '',
-              prior && o.resume ? 'Resume at ' + clock(history.time) : 'Player default',
+              selected?.start ?? '',
+              history && o.resume && !selected ? 'Resume at ' + clock(history.time) : 'Player default',
             ) +
             '<div data-only="vidarium mapple">' +
             field('oparty', 'Watch party code', '', 'Optional') +
@@ -134,7 +155,7 @@ const Online = (() => {
         picker('oquality', 'Starting quality', qualities, o.quality) +
         '</div>' +
         field('ocolor', 'Accent colour', o.color, 'a78bfa') +
-        '<div data-only="vidarium vidrift binge">' +
+        '<div data-only="vidarium vidrift binge nxsha">' +
         field('olang', 'Subtitle language', o.lang, 'te, en, hi…') +
         '</div>' +
         '<div data-only="vidarium vidrift">' +
@@ -146,7 +167,7 @@ const Online = (() => {
         '<div data-only="vidarium vidrift">' +
         field('osubcolor', 'Subtitle colour', o.subcolor, 'ffffff') +
         '</div>' +
-        '<div data-only="vidarium vidrift binge">' +
+        '<div data-only="vidarium vidrift binge anthra">' +
         num('oseek', 'Seek step · seconds', o.seek) +
         '</div>' +
         '<div data-only="vidarium">' +
@@ -157,11 +178,11 @@ const Online = (() => {
         '</div>' +
         '<div class="ochecks">' +
         [
-          ['resume', 'Resume playback', ''],
-          ['autoplay', 'Autoplay', 'vidarium vidrift binge mapple'],
+          ['resume', 'Resume playback', 'vidarium vidrift binge mapple cinelite anthra nxsha'],
+          ['autoplay', 'Autoplay', 'vidarium vidrift binge mapple anthra nxsha'],
           ['autonext', 'Next episode automatically', 'vidarium vidrift binge mapple'],
           ['episodes', 'Episode list', 'vidarium vidrift binge mapple'],
-          ['muted', 'Start muted', 'vidarium vidrift'],
+          ['muted', 'Start muted', 'vidarium vidrift nxsha anthra'],
           ['autoskip', 'Skip known intros', 'vidarium vidrift'],
           ['replays', 'Replay controls', 'vidarium'],
           ['fill', 'Fill screen', 'vidarium'],
@@ -204,6 +225,7 @@ const Online = (() => {
         '</div>',
     );
     refresh();
+    if ($('#oseason')) $('#oseason').oninput = refresh;
     if (manual) {
       const updateType = () => {
         try {
@@ -229,15 +251,10 @@ const Online = (() => {
     const imdb =
       /^tt\d/i.test(val('oid')) || /imdb\.com\//i.test(val('oid')) || /^[mt]tt/.test(form.item?.id || '');
     const mal = kind === 'mal' || /^l/.test(form.item?.id || '');
-    const allowed = (k) =>
-      mal
-        ? k === 'vidarium'
-        : imdb
-          ? ['vidarium', 'binge'].includes(k)
-          : kind === 'anime'
-            ? !['binge', 'mapple'].includes(k)
-            : true;
-    if (!allowed(form.provider)) form.provider = 'vidarium';
+    const c = { kind, mal, id: imdb ? 'tt' : '', season: val('oseason') };
+    const allowed = (k) => usable(k, c);
+    if (!allowed(form.provider)) form.provider = alternative(c);
+    $('[data-act="online:submit"]').disabled = !form.provider;
     const p = form.provider;
     $$('.osource').forEach((b) => {
       const key = b.dataset.act.split(':')[1];
@@ -246,13 +263,28 @@ const Online = (() => {
       b.setAttribute('aria-pressed', String(key === p));
     });
     $$('[data-only]').forEach((e) => (e.hidden = !e.dataset.only.split(' ').includes(p)));
+    if (!p) {
+      clearSecrets();
+      $('#odisclosure').textContent = noPlayer;
+      return;
+    }
+    if ($('#ostart'))
+      $('#ostart').closest('label').hidden =
+        p === 'fourmovie' || (p === 'nxsha' && (!profile.remember || imdb));
     const info = Players.provider(p);
     const warning =
       (p === 'vidrift' ? 'VidRift discloses advertising. ' : '') +
       info.name +
       ' opens an external frame without sandbox restrictions.';
     $('#odisclosure').innerHTML =
-      '<small>' + (info.confirm ? warning : esc(info.origin.slice(8))) + '</small>';
+      '<small>' +
+      (info.confirm ? warning : esc(info.origin.slice(8))) +
+      (p === 'fourmovie'
+        ? ' · Video controls only. No watch history.'
+        : p === 'nxsha'
+          ? ' · Resume depends on the video source.'
+          : '') +
+      ' Never scan a player verification QR code.</small>';
     if (p !== 'vidarium') {
       const room = val('oparty');
       clearSecrets();
@@ -287,16 +319,12 @@ const Online = (() => {
     if (!Family.allowed(item)) return;
     const c = Players.fromKey(item.id);
     let provider = profile.online?.provider || 'vidrift';
-    if (
-      c.mal ||
-      (c.id.startsWith('tt') && provider !== 'binge') ||
-      (c.kind === 'anime' && ['mapple', 'binge'].includes(provider))
-    )
-      provider = 'vidarium';
     const o = Players.options(profile.online?.options);
     const h = profile.history.find((x) => x.online && x.item.id === item.id);
     if (c.kind === 'tv') c.season = season ?? h?.online.season ?? 1;
     if (c.kind !== 'movie') c.episode = episode ?? h?.online.episode ?? 1;
+    if (!usable(provider, c)) provider = alternative(c);
+    if (!provider) return notify(noPlayer);
     const resume =
       h &&
       o.resume &&
@@ -309,7 +337,7 @@ const Online = (() => {
     const desiredSub = Tracks.desiredSubtitle(audioLang, item, profile.langs);
     const sessionOpts = desiredSub ? { ...o, lang: desiredSub } : o;
     const launchOpts = { ...sessionOpts, autoplay: preferred ? false : o.autoplay };
-    const src = Players.link(provider, c, launchOpts, { tv, t });
+    const src = Players.link(provider, c, launchOpts, { ...bridge(), t });
     const fromDetails = overlay === 'details';
     if (overlay) closeLayer();
     launch(provider, c, item, sessionOpts, src, t, false, provider === 'vidrift', preferred, desiredSub);
@@ -318,6 +346,7 @@ const Online = (() => {
   function submit() {
     const o = readOptions(),
       p = form.provider;
+    if (!p || blocked(p)) return notify(noPlayer);
     if (form.mode === 'prefs') {
       profile.online = { provider: p, options: o };
       persist();
@@ -341,12 +370,30 @@ const Online = (() => {
       c.episode = prev.episode;
     }
     const same = prev && (c.season ?? 1) === (prev.season ?? 1) && (c.episode ?? 1) === (prev.episode ?? 1);
-    const time = manualT !== '' ? manualT : o.resume && same ? Math.floor(history.time) : null;
+    const changedEpisode =
+      form.start != null &&
+      c.kind !== 'movie' &&
+      ((c.season ?? 1) !== (form.season ?? 1) || (c.episode ?? 1) !== (form.episode ?? 1));
+    const override = changedEpisode && String(form.start) === manualT ? '' : manualT;
+    const saved =
+      c.kind === 'tv' && o.resume ? Experience.progress(c.key, c.season ?? 1, c.episode ?? 1) : null;
+    const time =
+      override !== ''
+        ? override
+        : saved
+          ? saved.done
+            ? 0
+            : Math.floor(saved.time)
+          : o.resume && same
+            ? Math.floor(history.time)
+            : null;
     const autoSub =
       !o.lang && form.item ? Tracks.desiredSubtitle(form.item.lang, form.item, profile.langs) : '';
     const launchOpts = autoSub ? { ...o, lang: autoSub } : o;
+    if (Family.active() && !Family.allowed(form.item)) return notify('Choose a Family-approved title.');
+    const fromDetails = form.fromDetails;
     const src = Players.link(p, c, launchOpts, {
-      tv,
+      ...bridge(),
       t: time,
       party: val('oparty'),
       servers: val('obinge').replace(/\s+/g, ''),
@@ -374,14 +421,22 @@ const Online = (() => {
     discard();
     closeLayer();
     launch(p, c, title, launchOpts, src, time, clipboard, false, null, autoSub);
+    if (session) session.fromDetails = fromDetails;
   }
   function action(v, b) {
+    if (v === 'restore') {
+      profile.blockedPlayers = [];
+      persist();
+      navigate('settings');
+      return notify('All players are available again.');
+    }
+    if (v === 'manual' && Family.active()) return;
     if (v === 'manual' || v === 'prefs') {
       configure(null, null, v);
       return;
     }
     if (v === 'configure') {
-      configure(detail);
+      configure(detail, null, 'title', Library.selection());
       return;
     }
     if (v === 'submit') {
@@ -407,10 +462,29 @@ const Online = (() => {
       return;
     }
     if (v === 'retry') {
-      const m = session.item;
+      const { item, content, fromDetails } = session;
+      const selected = { ...content, fromDetails, start: resumeAt(session) };
       session.fromDetails = false;
       exit();
-      configure(m);
+      configure(item, null, 'title', selected);
+      return;
+    }
+    if (v === 'next') {
+      const next = alternative(session.content, session.tried);
+      if (!next) return notify('No more players for this title. Choose a player manually.');
+      swap(next, { ...session.content }, resumeAt(session), session.tried);
+      return;
+    }
+    if (v === 'block') {
+      const p = session.provider;
+      const replacement = alternative(null, [p]);
+      profile.blockedPlayers = [...new Set([...(profile.blockedPlayers || []), p])];
+      if ((profile.online?.provider || 'vidrift') === p && replacement)
+        profile.online = { ...profile.online, provider: replacement };
+      Tracks.stop();
+      persist();
+      exit();
+      notify(name(p) + ' blocked on this profile. Reset in Settings.');
       return;
     }
     if (v === 'expand' && session.drawer) drawer();
@@ -442,6 +516,21 @@ const Online = (() => {
     transport(v);
   }
 
+  function resumeAt(s) {
+    return s.completed ? 0 : Math.floor(s.activity && (s.time > 0 || s.lastSave >= 0) ? s.time : s.startAt);
+  }
+  function swap(provider, content, t, tried = []) {
+    const s = session;
+    if (!s || !usable(provider, content) || !Family.allowed(s.item)) return;
+    const options = provider === s.provider ? s.options : { ...s.options, server: '' };
+    const src = Players.link(provider, content, options, { ...bridge(), t });
+    // Construct and validate the replacement before disposing of the old frame.
+    exit(false);
+    launch(provider, content, s.item, options, src, t, false, provider === 'vidrift', null, s.desiredSub);
+    session.fromDetails = s.fromDetails;
+    session.prior = s.prior;
+    session.tried = [...tried, provider];
+  }
   function status(text) {
     if ($('#ostatus')) $('#ostatus').textContent = text;
     if ($('#drawerStatus')) $('#drawerStatus').textContent = text;
@@ -458,7 +547,8 @@ const Online = (() => {
     preferred = null,
     desiredSub = '',
   ) {
-    if (!Family.allowed(item)) return;
+    if (!Family.allowed(item) || !usable(provider, content)) return;
+    if (session) exit(false);
     Tracks.stop();
     clearTimeout(noticeTimer);
     $('#notice').classList.remove('on');
@@ -475,6 +565,12 @@ const Online = (() => {
       options,
       prior,
       time: Number(time ?? 0),
+      startAt: Number(time ?? 0),
+      tried: [provider],
+      retired: new Set(),
+      activity: false,
+      lastPosition: null,
+      recovery: false,
       duration: 0,
       paused: !options.autoplay,
       muted: options.muted,
@@ -515,6 +611,7 @@ const Online = (() => {
     if (!Players.provider(provider).confirm)
       frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
     frame.style.borderRadius = options.radius + 'px';
+    frame.addEventListener('error', () => recover(s, 'The player could not load.'));
     frame.addEventListener('load', () => {
       if (s !== session) return;
       const first = !s.loaded;
@@ -539,19 +636,18 @@ const Online = (() => {
         });
         if (!smart && options.server) post(Players.command(provider, 'server', options.server));
       }
-      if (!['vidarium', 'binge'].includes(provider) && !s.ready) {
-        markReady();
-        status('Player loaded · use its controls if prompted');
+      if (provider === 'anthra') post(Players.command(provider, 'state'));
+      if (provider === 'nxsha' && new URL(src).searchParams.has('history')) {
+        post({ type: 'nxsha:subscribe', version: 1, historyId: 'ottpro:' + content.key });
       }
+      // A document can be an error page or an ad. Load is never evidence of playback.
+      if (provider === 'fourmovie' || (provider === 'nxsha' && !new URL(src).searchParams.has('history'))) {
+        s.untracked = true;
+        clearTimeout(s.timer);
+        status('Use the video controls. Progress is unavailable.');
+      } else if (!s.ready && !s.recovery) status('Waiting for playback · ' + name(provider));
     });
-    s.timer = setTimeout(() => {
-      if (session !== s) return;
-      if (!s.ready || !s.activity) {
-        status('No playback signal yet. Try another player.');
-        if (tv && !s.drawer) drawer();
-        else notify('No playback signal. Open playback options to try another player.');
-      }
-    }, 16000);
+    watch(s);
     if (provider === 'binge' && time != null) s.queue.push({ command: 'seek', value: Number(time) });
     frame.src = src;
     $('.oframebox').append(frame);
@@ -559,6 +655,45 @@ const Online = (() => {
       cinema.tabIndex = -1;
       cinema.focus({ preventScroll: true });
     } else document.activeElement?.blur();
+  }
+  function recover(s, reason) {
+    if (s !== session || s.completed || s.recovery) return;
+    clearTimeout(s.timer);
+    clearTimeout(s.kick);
+    s.recovery = true;
+    s.failure = reason;
+    status(reason);
+    if (!s.drawer) drawer();
+    else {
+      $('.oscreen').classList.add('recovery');
+      $('#recoveryMessage').textContent = reason;
+      $('.odrawer').scrollTop = 0;
+      focusAt($('.recoveryChoices button'), true);
+    }
+  }
+  function watch(s) {
+    clearTimeout(s.timer);
+    if (
+      (!s.options.autoplay && !s.activity) ||
+      s.recovery ||
+      s.completed ||
+      s.untracked ||
+      (s.provider === 'fourmovie' && s.loaded)
+    )
+      return;
+    const initial = !s.activity;
+    s.timer = setTimeout(
+      () => {
+        if (session !== s || (s.activity && s.paused) || document.hidden) return;
+        recover(
+          s,
+          initial
+            ? 'Playback has not started. Try the video controls or another player.'
+            : 'Playback stopped responding.',
+        );
+      },
+      initial ? 16000 : 30000,
+    );
   }
   function post(packet) {
     if (!session) return;
@@ -621,7 +756,8 @@ const Online = (() => {
         s.server,
         s.quality,
         s.subtitle,
-        s.muted ? 'Muted' : Math.round(s.volume * 100) + '%',
+        s.label,
+        s.muted ? 'Muted' : '',
         s.lastAck,
       ]
         .filter(Boolean)
@@ -681,11 +817,14 @@ const Online = (() => {
       s.done = false;
       s.requested = null;
     }
+    s.startAt = 0;
+    s.lastPosition = null;
     s.time = 0;
     s.duration = 0;
     s.lastSave = -1;
     s.completed = false;
     s.activity = false;
+    watch(s);
     status('Episode ' + episode);
     renderState();
   }
@@ -694,7 +833,54 @@ const Online = (() => {
     if (!s) return;
     const msg = Players.receive(s.provider, s.content, s.frame.contentWindow, e);
     if (!msg) return;
+    // A remote frame must not take the screen back while the local menu is open.
+    if (s.drawer && ['fullscreen', 'theatre'].includes(msg.name)) return;
     const event = msg.name;
+    if (msg.nx) {
+      if (!profile.remember || !new URL(s.frame.src).searchParams.has('history')) return;
+      const { session: id, sequence, seek } = msg.nx;
+      if (s.retired.has(id)) return;
+      if (s.nxSession !== id) {
+        if (!['ready', 'unsupported'].includes(event)) return;
+        if (s.retired.size >= 500) return;
+        if (s.nxSession) s.retired.add(s.nxSession);
+        s.nxSession = id;
+        s.sequence = 0;
+      }
+      if (sequence <= s.sequence) return;
+      s.sequence = sequence;
+      if (event === 'unsupported') {
+        s.untracked = true;
+        clearTimeout(s.timer);
+        status('This source has no watch history. Use its video controls.');
+        return;
+      }
+      if (event === 'ready') {
+        if (s.untracked) {
+          s.untracked = false;
+          watch(s);
+        }
+        if (
+          !s.nxRestored &&
+          seek &&
+          s.startAt > 0 &&
+          !s.activity &&
+          (s.content.kind === 'movie' ||
+            ((s.content.season ?? 1) === msg.season && (s.content.episode ?? 1) === msg.episode))
+        ) {
+          post({
+            type: 'nxsha:seek',
+            version: 1,
+            historyId: 'ottpro:' + s.content.key,
+            sessionId: id,
+            currentTime: s.startAt,
+          });
+          s.nxRestored = true;
+        }
+      }
+    }
+    if (s.provider === 'anthra' && event === 'ready' && !s.ready && s.options.muted)
+      post(Players.command('anthra', 'mute', true));
     if (
       s.provider === 'vidrift' &&
       event === 'state' &&
@@ -703,7 +889,13 @@ const Online = (() => {
           (msg.episode == null || msg.episode === (s.content.episode ?? 1))))
     ) {
       Tracks.steer(s, e.data, post);
-      if (s.preferred && s.options.autoplay && !s.kicked && (s.done || s.setQuality || s.setAudio)) {
+      if (
+        s.preferred &&
+        s.options.autoplay &&
+        !s.recovery &&
+        !s.kicked &&
+        (s.done || s.setQuality || s.setAudio)
+      ) {
         s.kicked = true;
         post({ type: 'vidrift:play' });
       }
@@ -719,7 +911,7 @@ const Online = (() => {
       const sameEpisode =
         (msg.episode == null || msg.episode === (s.content.episode ?? 1)) &&
         (msg.season == null || msg.season === (s.content.season ?? 1));
-      if (sameEpisode && !s.completed && msg.time != null) {
+      if (sameEpisode && s.activity && !s.completed && msg.time != null) {
         if (msg.duration > 0) s.duration = msg.duration;
         if (s.duration && msg.time <= s.duration + 2) {
           s.time = msg.time;
@@ -730,12 +922,16 @@ const Online = (() => {
       return;
     }
     if (event === 'error') {
-      clearTimeout(s.timer);
-      const reason = msg.reason || msg.command || 'No playable source';
-      status('Playback issue · ' + reason);
-      if (reason !== 'click-required') {
-        notify('Unable to play. Try another player.');
-        if (tv && !s.drawer) drawer();
+      if (msg.reason === 'click-required') {
+        status('Select the play button in the video.');
+      } else if (s.provider === 'vidrift' && e.data.type === 'vidrift:command-error') {
+        status('Use the player’s own controls for this action.');
+      } else {
+        // Do not display provider-supplied instructions, links or credentials.
+        const code = ['nostream', 'unreleased', 'offline', 'unsupported'].includes(msg.reason)
+          ? ' (' + msg.reason + ')'
+          : '';
+        recover(s, name(s.provider) + ' could not play this title.' + code);
       }
       return;
     }
@@ -764,7 +960,7 @@ const Online = (() => {
       )
         return;
     }
-    if (event === 'episode') s.completed = false;
+    const wasPaused = s.paused;
     if (event === 'play') {
       s.paused = false;
       s.completed = false;
@@ -788,7 +984,30 @@ const Online = (() => {
     if (msg.duration > 0) s.duration = msg.duration;
     // A new episode starts its own timeline. Ignore the outgoing episode's time during the change.
     if (msg.time != null && event !== 'seeking' && event !== 'episode') s.time = msg.time;
-    if (['time', 'play', 'pause', 'seeked', 'ended', 'state', 'skip'].includes(event)) s.activity = true;
+    const advancing =
+      msg.time != null &&
+      msg.time > 0 &&
+      (event === 'time' || event === 'state') &&
+      (s.lastPosition == null ? msg.time !== s.startAt : msg.time > s.lastPosition) &&
+      msg.paused !== true &&
+      !(event === 'state' && s.paused);
+    if (['state', 'time', 'play', 'pause', 'seeked'].includes(event) && msg.time != null)
+      s.lastPosition = msg.time;
+    if (
+      advancing ||
+      (event === 'play' && !s.paused && !s.activity) ||
+      event === 'ended' ||
+      (event === 'seeked' && s.time > 0)
+    ) {
+      s.activity = true;
+      if (advancing && msg.paused !== true) s.paused = false;
+      if (!s.paused) watch(s);
+    }
+    if (msg.completed && s.activity && s.duration > 0 && s.time >= 0.95 * s.duration) s.completed = true;
+    if (s.completed || (s.activity && s.paused)) clearTimeout(s.timer);
+    else if (wasPaused && !s.paused && s.activity) watch(s);
+    if (s.activity && event === 'state' && !s.paused && !s.completed && !s.recovery)
+      status('Playing · ' + name(s.provider));
     renderState();
     save(['pause', 'seeked', 'ended'].includes(event));
   }
@@ -798,16 +1017,22 @@ const Online = (() => {
     s.drawer = !s.drawer;
     const el = $('.odrawer');
     el.hidden = !s.drawer;
+    $('.oscreen').classList.toggle('recovery', s.drawer && s.recovery);
+    s.frame.inert = s.drawer;
+    $('.playerMenu').hidden = s.drawer;
     if (!s.drawer) {
       el.innerHTML = '';
+      s.recovery = false;
+      s.failure = '';
       if (tv) cinema.focus({ preventScroll: true });
       else focusAt($('[data-act="online:drawer"]'), true);
       return;
     }
     const vid = s.provider === 'vidarium',
       cine = s.provider === 'cinelite',
-      binge = s.provider === 'binge',
-      mapple = s.provider === 'mapple',
+      binge = ['binge', 'anthra'].includes(s.provider),
+      mapple = nativeControls(s.provider),
+      next = alternative(s.content, s.tried),
       ep = s.content.kind !== 'movie';
     const speed = htmlChoices(
       'rspeed',
@@ -816,15 +1041,23 @@ const Online = (() => {
       s.speed,
     );
     el.innerHTML =
-      '<div class="orow"><h2>Playback options</h2>' +
+      '<div class="orow"><h2><span class="normalHeading">Playback options</span><span class="errorHeading">Playback issue</span></h2>' +
       tool('online:drawer', 'x', 'Close controls') +
       '</div><b>' +
       esc(s.item.title) +
       '</b><small id="odiagnostic"></small><small id="drawerStatus" role="status">' +
       esc($('#ostatus')?.textContent) +
-      '</small><div class="actions">' +
-      pill('online:leave', 'Back', 'back') +
+      '</small><div class="recoveryChoices">' +
+      '<b id="recoveryMessage" role="alert">' +
+      esc(s.failure || '') +
+      '</b>' +
+      (next ? pill('online:next', 'Try ' + name(next), 'next', 'primary') : '') +
       pill('online:retry', 'Change player') +
+      pill('online:focus', 'Use player', 'play') +
+      pill('online:leave', 'Exit video', 'back') +
+      '<small>Verification QR code? Don’t scan it. Block this player to close it and stop using it on this profile.</small>' +
+      pill('online:block', 'Block ' + name(s.provider)) +
+      '</div><div class="extraControls"><div class="actions">' +
       pill('online:expand', 'Full screen', 'expand') +
       '</div>' +
       (ep
@@ -850,13 +1083,13 @@ const Online = (() => {
           '</div>' +
           pill('online:apply', 'Apply changes', 'done', 'primary')) +
       '<div class="actions">' +
-      (cine || mapple || binge ? '' : pill('online:state', 'Refresh state')) +
+      (cine || mapple || s.provider === 'binge' ? '' : pill('online:state', 'Refresh state')) +
       (vid ? pill('online:party', 'Start watch party') : '') +
-      pill('online:focus', 'Focus video') +
-      '</div><small>Available languages, servers and quality depend on the video. Use the player itself for any controls it does not expose.</small>';
+      '</div><small>Available languages, servers and quality depend on the video. Use the player itself for any controls it does not expose.</small></div>';
     el.querySelectorAll('input,select').forEach((x) => (x.dataset.start = x.value));
     renderState();
-    focusAt(el.querySelector('button'), true);
+    el.scrollTop = 0;
+    focusAt(el.querySelector('.recoveryChoices button'), true);
   }
   function applyRemote() {
     const s = session;
@@ -885,9 +1118,8 @@ const Online = (() => {
     }
     // Providers without an absolute episode command open the requested episode in a new frame.
     const c = { ...s.content, ...pos };
-    const src = Players.link(s.provider, c, s.options, { tv, t: 0 });
-    exit(false);
-    launch(s.provider, c, s.item, s.options, src, 0, false);
+    if (!usable(s.provider, c)) throw Error('Choose a supported season or player.');
+    swap(s.provider, c, 0);
   }
   function expand(on, windowOnly = false) {
     const s = session;
@@ -924,8 +1156,9 @@ const Online = (() => {
       expand(!cinema.classList.contains('owide'));
       return;
     }
-    if (s.provider === 'mapple') {
-      status('Use the video controls inside Mapple.');
+    if (nativeControls(s.provider)) {
+      if (!s.drawer && (cmd === 'toggle' || cmd === 'play')) s.frame.focus();
+      status('Use the controls inside ' + name(s.provider) + '.');
       return;
     }
     if (cmd === 'toggle') cmd = s.paused ? 'play' : 'pause';
@@ -943,12 +1176,13 @@ const Online = (() => {
     }
   }
   function back() {
-    if (document.activeElement === session.frame && tv) {
+    if (session.recovery) return exit();
+    if (session.drawer) drawer();
+    else if (cinema.classList.contains('owide')) expand(false);
+    else if (tv && document.activeElement === session.frame) {
       cinema.focus({ preventScroll: true });
       drawer();
-    } else if (session.drawer) drawer();
-    else if (cinema.classList.contains('owide')) expand(false);
-    else exit();
+    } else exit();
   }
   function exit(repaint = true) {
     if (!session) return;
@@ -1017,6 +1251,14 @@ const Online = (() => {
     }
     return false;
   }
+  document.addEventListener('visibilitychange', () => {
+    const s = session;
+    if (!s) return;
+    if (document.hidden) {
+      clearTimeout(s.timer);
+      save(true);
+    } else if (!(s.activity && s.paused)) watch(s);
+  });
   window.addEventListener('message', onMessage);
   window.addEventListener('pagehide', () => {
     if (session) exit(false);

@@ -6,6 +6,9 @@ const Players = (() => {
     cinelite: { name: 'CineLite', origin: 'https://embed.cinelite.st' },
     vidrift: { name: 'VidRift', origin: 'https://embed.vidrift.net', confirm: true },
     binge: { name: 'BingeAPI', origin: 'https://bingeapi.st', confirm: true },
+    anthra: { name: 'Anthra', origin: 'https://player.anthra.to', confirm: true },
+    nxsha: { name: 'Nxsha', origin: 'https://web.nxsha.app' },
+    fourmovie: { name: '4Movie', origin: 'https://4movie.in' },
     mapple: { name: 'Mapple', origin: 'https://mapple.fun', confirm: true },
   });
   const commands = [
@@ -173,39 +176,75 @@ const Players = (() => {
   function episodeNumbers(content) {
     const s =
       content.season == null || content.season === '' ? null : number(content.season, 0, 9999, 'Season');
-    const ep =
-      content.episode == null || content.episode === '' ? null : integer(content.episode, 'Episode');
+    const ep = content.episode == null || content.episode === '' ? null : integer(content.episode, 'Episode');
     return { season: s, episode: ep };
   }
   const cineQuality = (q) => (q === '2160' ? '4k' : q === 'auto' ? 'auto' : q + 'p');
+  function supports(p, content) {
+    if (!Object.hasOwn(providers, p)) return false;
+    if (!content) return true;
+    if (content.mal || content.kind === 'mal') return p === 'vidarium';
+    if (String(content.id).startsWith('tt'))
+      return (String(content.season) === '0' ? ['vidarium'] : ['vidarium', 'binge', 'nxsha']).includes(p);
+    if (content.kind === 'anime') return ['vidarium', 'vidrift', 'cinelite', 'anthra'].includes(p);
+    if (content.kind === 'tv' && String(content.season) === '0')
+      return ['vidarium', 'vidrift', 'cinelite'].includes(p);
+    return ['tv', 'movie'].includes(content.kind);
+  }
   function link(p, content, raw = {}, once = {}) {
     const base = provider(p).origin;
     const { id, mal, kind } = identify(content.mal ? 'mal' : content.kind, content.id);
-    if (mal && p !== 'vidarium') throw Error('MyAnimeList IDs require Vidarium.');
-    if (id.startsWith('tt') && !['vidarium', 'binge'].includes(p))
-      throw Error('Choose Vidarium or BingeAPI for IMDb IDs.');
-    if (kind === 'anime' && ['mapple', 'binge'].includes(p))
-      throw Error('This player requires a movie or TV ID.');
+    if (!supports(p, { id, mal, kind, season: content.season }))
+      throw Error('This player does not support that ID, season or media type.');
     const o = options(raw),
       { season, episode } = episodeNumbers(content);
     const part = p === 'vidrift' && kind === 'anime' ? 'anilist' : kind;
-    let path = (p === 'cinelite' ? '/' : '/embed/') + part + '/' + id;
+    let path = (['cinelite', 'anthra'].includes(p) ? '/' : '/embed/') + part + '/' + id;
     if (kind === 'tv') {
       if (season != null || episode != null || p !== 'vidarium') path += '/' + (season ?? 1);
       if (episode != null || p !== 'vidarium') path += '/' + (episode ?? 1);
     }
-    if (kind === 'anime' && (episode != null || p === 'vidrift')) path += '/' + (episode ?? 1);
-    if (['binge', 'mapple'].includes(p) && kind === 'tv' && season === 0)
+    if (kind === 'anime' && (episode != null || ['vidrift', 'anthra'].includes(p)))
+      path += '/' + (episode ?? 1);
+    if (['binge', 'mapple', 'anthra', 'nxsha', 'fourmovie'].includes(p) && kind === 'tv' && season === 0)
       throw Error('Choose season 1 or later.');
     if (p === 'mapple')
-      path =
-        '/watch/' + kind + '/' + id + (kind === 'tv' ? '-' + (season ?? 1) + '-' + (episode ?? 1) : '');
+      path = '/watch/' + kind + '/' + id + (kind === 'tv' ? '-' + (season ?? 1) + '-' + (episode ?? 1) : '');
     const u = new URL(path, base),
       add = (k, x) => {
         if (x !== '' && x != null)
           u.searchParams.set(k, typeof x === 'boolean' ? (x ? '1' : '0') : String(x));
       };
     const t = once.t == null || once.t === '' ? null : number(once.t, 0, 604800, 'Start time');
+    if (p === 'fourmovie') return u.href;
+    if (p === 'anthra') {
+      add('color', o.color);
+      if (o.autoplay) add('autoplay', 1);
+      if (t != null && t > 172800) throw Error('Anthra supports start times up to 48 hours.');
+      add('t', t ?? (o.resume ? null : 0));
+      return u.href;
+    }
+    if (p === 'nxsha') {
+      if (!o.autoplay) add('autoplay', 'off');
+      if (o.muted) add('muted', 'true');
+      if (kind === 'tv' && o.autonext) add('autoplayNext', 'true');
+      if (/^[a-z]{2}$/.test(once.audio)) add('lang', once.audio);
+      if (/^[a-z]{2}$/.test(o.lang)) add('sub', o.lang);
+      if (o.color) add('color', '#' + o.color);
+      add('disable_dl_button', 'true');
+      add('disable_app_ad', 'true');
+      // Only the packaged HTTPS app can opt into the history protocol. No remote SDK.
+      if (
+        !id.startsWith('tt') &&
+        once.parent?.startsWith('https://') &&
+        new URL(once.parent).origin === once.parent
+      ) {
+        add('history', 1);
+        add('parent_origin', once.parent);
+        add('history_id', 'ottpro:' + kind[0] + id);
+      }
+      return u.href;
+    }
     if (p === 'binge') {
       add('autoplay', o.autoplay);
       add('autonext', o.autonext);
@@ -321,6 +360,23 @@ const Players = (() => {
       default:
         value = undefined;
     }
+    if (p === 'anthra') {
+      const type = {
+        play: 'play',
+        pause: 'pause',
+        seek: 'seek',
+        volume: 'setVolume',
+        mute: 'setMuted',
+        state: 'hello',
+      }[cmd];
+      if (!type) throw Error('Use Anthra’s video controls.');
+      const result = { v: 1, source: 'anthra-host', type };
+      if (cmd === 'seek') result.time = value;
+      if (cmd === 'volume') result.volume = value;
+      if (cmd === 'mute') result.muted = value;
+      return result;
+    }
+    if (['nxsha', 'fourmovie'].includes(p)) throw Error('Use the controls inside the video.');
     if (p === 'binge') {
       if (!['play', 'pause', 'volume', 'seek', 'mute'].includes(cmd))
         throw Error('Use BingeAPI’s video controls.');
@@ -360,7 +416,82 @@ const Players = (() => {
       src = d,
       id,
       kind;
-    if (p === 'binge') {
+    let nx;
+    if (p === 'fourmovie') return null;
+    if (p === 'anthra') {
+      if (
+        d.v !== 1 ||
+        d.source !== 'anthra' ||
+        !['ready', 'episode', 'state', 'ended', 'error'].includes(d.type)
+      )
+        return null;
+      name = d.type;
+      const anime = content.kind === 'anime';
+      id = anime ? d.anilistId : d.tmdbId;
+      if (name === 'episode' && id == null) return null;
+      if (!anime && d.titleId != null && d.titleId !== content.kind + '-' + content.id) return null;
+      if (content.kind === 'movie' && (d.seasonNumber != null || d.episodeNumber != null)) return null;
+      if (
+        name === 'state' &&
+        (typeof d.paused !== 'boolean' || typeof d.currentTime !== 'number' || typeof d.duration !== 'number')
+      )
+        return null;
+      if (
+        content.kind === 'tv' &&
+        (name === 'episode' || d.episodeNumber != null || d.seasonNumber != null) &&
+        !(d.seasonNumber >= 1 && d.episodeNumber >= 1)
+      )
+        return null;
+      if (name === 'episode' && content.kind === 'movie') name = 'ready';
+      src = {
+        currentTime: d.currentTime,
+        duration: d.duration,
+        paused: d.paused,
+        completed: d.completed,
+        reason: d.message,
+        season: anime ? undefined : d.seasonNumber,
+        episode: anime ? d.anilistEpisode : d.episodeNumber,
+      };
+    } else if (p === 'nxsha') {
+      const m = d.media,
+        a = d.playback;
+      if (
+        d.type !== 'nxsha:history' ||
+        d.version !== 1 ||
+        d.historyId !== 'ottpro:' + content.key ||
+        typeof d.sessionId !== 'string' ||
+        !/^[a-zA-Z0-9._:-]{1,128}$/.test(d.sessionId) ||
+        !Number.isSafeInteger(d.sequence) ||
+        d.sequence < 1 ||
+        !['ready', 'unsupported', 'progress', 'play', 'pause', 'seeked', 'ended'].includes(d.event) ||
+        !m ||
+        m.type !== content.kind ||
+        String(m.id) !== content.id ||
+        (m.type === 'tv' && !(m.season >= 1 && m.episode >= 1))
+      )
+        return null;
+      if (
+        a != null &&
+        !(
+          typeof a.currentTime === 'number' &&
+          typeof a.duration === 'number' &&
+          a.duration > 0 &&
+          a.currentTime <= a.duration &&
+          typeof a.paused === 'boolean'
+        )
+      )
+        return null;
+      if (!['ready', 'unsupported'].includes(d.event) && !a) return null;
+      name = d.event === 'progress' ? 'time' : d.event;
+      src = {
+        currentTime: a?.currentTime,
+        duration: a?.duration,
+        paused: a?.paused,
+        season: m.season,
+        episode: m.episode,
+      };
+      nx = { session: d.sessionId, sequence: d.sequence, seek: d.capabilities?.seek === true };
+    } else if (p === 'binge') {
       if (d.source !== 'bingeapi_player' || typeof d.event !== 'string') return null;
       const v = d.info;
       name = {
@@ -448,7 +579,8 @@ const Players = (() => {
     }
     if (id != null && String(id) !== content.id) return null;
     if (kind != null && kind !== content.kind) return null;
-    const out = { name };
+    const out = nx ? { name, nx } : { name };
+    if (p === 'anthra' && name === 'state' && src.completed === true) out.completed = true;
     const take = (k, val, min, max, int = false) => {
       if (val == null) return;
       if (
@@ -479,8 +611,7 @@ const Players = (() => {
     } catch {
       return null;
     }
-    for (const k of ['paused', 'muted', 'on', 'fill', 'ok'])
-      if (typeof src[k] === 'boolean') out[k] = src[k];
+    for (const k of ['paused', 'muted', 'on', 'fill', 'ok']) if (typeof src[k] === 'boolean') out[k] = src[k];
     for (const k of ['server', 'reason', 'part', 'cmd', 'command', 'quality', 'subtitle'])
       if (typeof src[k] === 'string') out[k] = src[k].slice(0, 90);
     if (name === 'time' && out.time == null) return null;
@@ -490,6 +621,7 @@ const Players = (() => {
   }
   return {
     providers,
+    supports,
     provider,
     identify,
     fromKey,
