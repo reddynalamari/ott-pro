@@ -141,6 +141,7 @@ const Feed = (() => {
     }
   }
   async function pool(items, fn, limit = 4) {
+    if (profile?.low) limit = Math.min(2, limit);
     const queue = items.slice();
     await Promise.all(
       Array.from({ length: Math.min(items.length, limit) }, async () => {
@@ -232,16 +233,25 @@ const Feed = (() => {
       discover();
       return;
     }
+    const wasQuick = document.activeElement?.classList.contains('quickChoice');
     const active = document.activeElement?.dataset.act;
-    const preserve = (paused || active?.startsWith('slide:')) && slides[slide]?.id;
+    const preserve =
+      (paused || (tv && document.activeElement?.closest('.hero')) || active?.startsWith('slide:')) &&
+      slides[slide]?.id;
     const keep = active && /^[a-zA-Z0-9:-]+$/.test(active);
     const holder = $('#feed');
     if (!holder) return;
     holder.innerHTML = homeContent();
+    Experience.shelves();
     document.body.classList.toggle('subpage', !$('#feature'));
     const target = preserve ? slides.findIndex((m) => m.id === preserve) : 0;
     displaySlide(Math.max(0, target));
-    if (keep) focusAt($('[data-act="' + active + '"]') || $('[data-act="watch"]'), true);
+    if (tv && active === 'go:home' && $('#feature') && !Family.active()) focusAt($('[data-act=watch]'));
+    else if (keep)
+      focusAt(
+        $((wasQuick ? '.familyQuick ' : '') + '[data-act="' + active + '"]') || $('[data-act="watch"]'),
+        true,
+      );
     else if (tv && document.activeElement === document.body) focusAt($('[data-act="watch"]'));
     setStatus(status);
   }
@@ -268,7 +278,11 @@ const Feed = (() => {
     featured = Number(profile.openCount || 0);
     profile.openCount = (featured + 1) % 100000;
     persist();
-    const snap = read('ott.home.in.3', null);
+    if (Family.active()) {
+      setStatus('Reviewed titles only');
+      return;
+    }
+    const snap = read('ott.home.in.3.' + profile.langs.join(), null) || read('ott.home.in.3', null);
     if (snap?.langs === profile.langs.join() && Array.isArray(snap.items)) {
       live = snap.items
         .filter(
@@ -309,6 +323,29 @@ const Feed = (() => {
       profile.openCount = (featured + 1) % 100000;
       persist();
     }
+    if (Family.active()) {
+      const owner = profile;
+      await pool(
+        owner.approved,
+        async (m) => {
+          if (gen !== epoch || profile !== owner) return;
+          const details = await api(keyOf(m), { append_to_response: 'watch/providers' });
+          if (gen !== epoch || profile !== owner) return;
+          const providers = details['watch/providers']?.results?.IN;
+          m.ott = ['free', 'ads', 'flatrate'].some((k) => providers?.[k]?.length > 0);
+          m.availability = m.ott ? 'OTT' : 'OTT unconfirmed';
+          catalogue.set(m.id, m);
+        },
+        2,
+      );
+      if (gen === epoch) {
+        running = false;
+        persist();
+        setStatus('Reviewed titles only');
+        paint();
+      }
+      return;
+    }
     const jobs = [];
     for (const lg of langs) {
       for (const kind of ['movie', 'tv']) {
@@ -328,6 +365,7 @@ const Feed = (() => {
     jobs.push({ path: 'trending/all/day', params: {} });
     let failures = 0;
     const groups = [];
+    const firstPage = !live.length;
     await pool(
       jobs,
       async (job) => {
@@ -341,6 +379,18 @@ const Feed = (() => {
           if (job.kind) groups[jobs.indexOf(job)] = list.map(asOTT);
           else trending = list;
           if (job.kind) loadedPages[job.params.with_original_language] = 1;
+          // Render the first language as soon as it arrives, without waiting for the rest.
+          if (
+            firstPage &&
+            !live.length &&
+            job.kind &&
+            job.params.with_original_language === langs[0] &&
+            list.length
+          ) {
+            live = groups[jobs.indexOf(job)].slice();
+            live.forEach((x) => catalogue.set(x.id, x));
+            paint();
+          }
         } catch {
           failures++;
         }
@@ -356,7 +406,19 @@ const Feed = (() => {
       trending = trending.map((x) => known.get(x.id)).filter(Boolean);
       live.forEach((x) => catalogue.set(x.id, x));
       // Keep a bounded, public-only snapshot for the next cold launch.
-      write('ott.home.in.3', { langs: langs.join(), items: live.slice(0, 225) });
+      const snapKey = 'ott.home.in.3.' + langs.join();
+      const keys = [
+        snapKey,
+        ...read('ott.snapshots', []).filter(
+          (k) => typeof k === 'string' && k.startsWith('ott.home.in.3.') && k !== snapKey,
+        ),
+      ];
+      for (const k of keys.slice(3))
+        try {
+          localStorage.removeItem(k);
+        } catch {}
+      write('ott.snapshots', keys.slice(0, 3));
+      write(snapKey, { langs: langs.join(), items: live.slice(0, 225) });
       setStatus('Updating IMDb ratings…');
       paint();
       const picks = ranking(),
@@ -368,7 +430,7 @@ const Feed = (() => {
         ...eligible.slice().sort(byDate).slice(0, 7),
         ...trending.slice(0, 5),
       ]);
-      await enrich(candidates.slice(0, 24), gen, true);
+      await enrich(candidates.slice(0, profile?.low ? 8 : 24), gen, true);
       if (gen !== epoch) return;
     }
     running = false;
@@ -390,6 +452,9 @@ const Feed = (() => {
     if (profile && !cinema.firstChild) refresh();
   });
   document.addEventListener('scroll', flush, { passive: true });
+  document.addEventListener('focusin', (e) => {
+    if (dirty && !e.target.closest('.shelf')) requestAnimationFrame(flush);
+  });
   return {
     begin,
     refresh,

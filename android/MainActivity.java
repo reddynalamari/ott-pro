@@ -19,6 +19,7 @@ public final class MainActivity extends Activity {
     private static final String HOST="appassets.androidplatform.net";
     private static final String START="https://"+HOST+"/index.html";
     private WebView web;
+    private static long lastRecovery=-60000L;
     private View fullscreenVideo;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private boolean tv;
@@ -99,6 +100,30 @@ public final class MainActivity extends Activity {
             }
         });
         web.setWebViewClient(new WebViewClient(){
+            @Override public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail){
+                if(view!=web)return true;
+                // A dead renderer cannot be reused. Avoid calling any JavaScript on it.
+                web=null;
+                if(fullscreenVideo!=null && fullscreenVideo.getParent() instanceof ViewGroup)
+                    ((ViewGroup)fullscreenVideo.getParent()).removeView(fullscreenVideo);
+                fullscreenVideo=null;
+                fullscreenCallback=null;
+                if(view.getParent() instanceof ViewGroup)((ViewGroup)view.getParent()).removeView(view);
+                view.destroy();
+                if(isFinishing()||isDestroyed())return true;
+                long now=android.os.SystemClock.elapsedRealtime();
+                boolean repeat=now-lastRecovery<30000L;
+                lastRecovery=now;
+                if(!tv)setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                if(!repeat){recreate();return true;}
+                android.widget.Button retry=new android.widget.Button(MainActivity.this);
+                retry.setText("Playback stopped. Press OK to reopen OTT Pro");
+                retry.setAllCaps(false);
+                retry.setOnClickListener(v->recreate());
+                setContentView(retry);
+                retry.requestFocus();
+                return true;
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest req){
                 String url=req.getUrl().toString();
                 if(!req.isForMainFrame()){
@@ -216,6 +241,7 @@ public final class MainActivity extends Activity {
         if(focus && (tv || fullscreenVideo!=null))immersive();
     }
     @Override public void onBackPressed(){
+        if(web==null){finish();return;}
         if(fullscreenVideo!=null){leaveFullscreen();return;}
         web.evaluateJavascript("window.ottBack && window.ottBack()",result->{if(!"true".equals(result))finish();});
     }
@@ -235,7 +261,7 @@ public final class MainActivity extends Activity {
         return super.dispatchKeyEvent(e);
     }
     @Override protected void onPause(){
-        if(web!=null){web.evaluateJavascript("window.ottMedia && window.ottMedia('pause')",null);web.onPause();}
+        if(web!=null){web.evaluateJavascript("window.ottSuspend ? window.ottSuspend() : window.ottMedia && window.ottMedia('pause')",null);web.onPause();}
         super.onPause();
     }
     @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}

@@ -9,6 +9,8 @@ let urls = [],
   recovered = false,
   playing = false,
   manual = false,
+  preferNative = false,
+  lite = false,
   lastReason = '';
 function safe(value) {
   try {
@@ -58,7 +60,7 @@ function stop() {
   video.load();
   playing = false;
 }
-function attempt(i, native = false) {
+function attempt(i, native = preferNative, second = false) {
   stop();
   index = i;
   manual = false;
@@ -77,7 +79,8 @@ function attempt(i, native = false) {
   const fail = (reason = '') => {
     if (id !== active) return;
     if (reason) lastReason = reason;
-    if (useHls && video.canPlayType('application/vnd.apple.mpegurl')) attempt(i, true);
+    if (!second && isHls && native && window.Hls?.isSupported()) attempt(i, false, true);
+    else if (!second && useHls && video.canPlayType('application/vnd.apple.mpegurl')) attempt(i, true, true);
     else attempt(i + 1);
   };
   function timed() {
@@ -117,7 +120,7 @@ function attempt(i, native = false) {
       report('Paused');
     }
   };
-  video.onerror = video.onended = fail;
+  video.onerror = video.onended = () => fail('stream ended or unsupported');
   const play = () => {
     if (manual || id !== active) return;
     video.play().catch((e) => {
@@ -140,9 +143,9 @@ function attempt(i, native = false) {
       loader: SecureLoader,
       enableWorker: false,
       lowLatencyMode: false,
-      maxBufferLength: 18,
-      maxMaxBufferLength: 35,
-      backBufferLength: 10,
+      maxBufferLength: lite ? 10 : 18,
+      maxMaxBufferLength: lite ? 18 : 35,
+      backBufferLength: lite ? 3 : 10,
       liveSyncDurationCount: 3,
       liveMaxLatencyDurationCount: 8,
       capLevelToPlayerSize: true,
@@ -186,6 +189,8 @@ window.addEventListener('message', (e) => {
   if (e.origin !== location.origin || e.source !== parent || e.data?.type !== 'iptv') return;
   const d = e.data;
   if (d.cmd === 'open' && Array.isArray(d.urls)) {
+    preferNative = !!d.native && !!video.canPlayType('application/vnd.apple.mpegurl');
+    lite = !!d.lite;
     urls = d.urls.filter(safe);
     lastReason = '';
     video.muted = !!d.muted;

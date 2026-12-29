@@ -38,3 +38,8 @@ Thumbs.db
 Desktop.ini
 .idea/
 .vscode/
+
+# Local source update downloads and automatic backups
+/reference/OTT-Pro-Update*.zip
+/reference/import.py
+/reference/ott-backups/

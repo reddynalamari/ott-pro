@@ -77,8 +77,8 @@ let page = 'profiles',
 const tabs = {
   home: 'Home',
   movie: 'Movies',
-  tv: 'TV',
-  iptv: 'IPTV',
+  tv: 'Series',
+  iptv: 'Live TV',
   sports: 'Sports',
   discover: 'Discover',
   saved: 'My List',
@@ -98,7 +98,11 @@ function activatePage() {
   document.body.classList.toggle('subpage', !!profile && !$('#feature'));
   scrollTo(0, 0);
   document.body.classList.remove('scrolled');
-  focusAt(root.querySelector('.primary, .choice, .person, .chip, .tile') || root.querySelector('button'));
+  const start =
+    $('.familyQuick .quickChoice') || (page === 'home' && !$('#feature') ? $('.mainbar .active') : null);
+  focusAt(
+    start || root.querySelector('.primary, .choice, .person, .chip, .tile') || root.querySelector('button'),
+  );
 }
 function avatar(index) {
   const palette = [
@@ -126,6 +130,7 @@ function avatar(index) {
   );
 }
 function showProfiles() {
+  Sports.stopClock();
   clearInterval(heroTimer);
   clearTimeout(searchTimer);
   revision++;
@@ -139,11 +144,12 @@ function showProfiles() {
   loadedPages = {};
   page = 'profiles';
   manage = false;
-  document.body.classList.remove('low', 'still');
+  document.body.classList.remove('low', 'still', 'family');
   $('#ambient').style.backgroundImage = '';
   drawProfiles();
 }
 function drawProfiles() {
+  Family.ensure();
   root.innerHTML =
     '<header class="bare">' +
     brand +
@@ -154,32 +160,43 @@ function drawProfiles() {
       : 'Create your first profile to get started.') +
     '</p>' +
     '<div class="people">' +
+    (manage
+      ? ''
+      : btn(
+          'family',
+          avatar(Family.member().avatar) + '<b>Family</b><small>Reviewed titles</small>',
+          'person familyProfile',
+        )) +
     profiles
       .map((p, i) =>
-        btn(
-          'user:' + i,
-          avatar(p.avatar) + '<b>' + esc(p.name) + '</b>' + (manage ? icon('edit') : ''),
-          'person',
-        ),
+        p.family
+          ? ''
+          : btn(
+              'user:' + i,
+              avatar(p.avatar) + '<b>' + esc(p.name) + '</b>' + (manage ? icon('edit') : ''),
+              'person',
+            ),
       )
       .join('') +
     (!manage
       ? btn('create', '<span class="avatar add">' + icon('plus') + '</span><b>Add profile</b>', 'person')
       : '') +
     '</div>' +
-    (profiles.length ? pill('manage', manage ? 'Done' : 'Manage profiles', manage ? 'done' : 'edit') : '') +
+    (profiles.length > 1 || manage
+      ? pill('manage', manage ? 'Done' : 'Manage profiles', manage ? 'done' : 'edit')
+      : '') +
     '</div></main>';
   activatePage();
 }
 function setup(i = -1) {
   editing = i;
-  step = mobile ? 1 : 0;
+  step = profiles[i]?.family ? 1 : 0;
   page = 'setup';
   draft =
     i >= 0
       ? JSON.parse(JSON.stringify(profiles[i]))
       : {
-          name: mobile ? 'Mobile' : 'User ' + (profiles.length + 1),
+          name: 'User ' + profiles.length,
           avatar: profiles.length % 6,
           langs: [],
           genres: [],
@@ -194,13 +211,11 @@ function setup(i = -1) {
   drawSetup();
 }
 function drawSetup(action) {
-  const titles = mobile
-    ? ['', 'Pick your languages', 'Personalise your feed']
-    : [
-        editing < 0 ? 'Create a profile' : 'Edit profile',
-        'What do you watch?',
-        'Pick your favourites',
-      ];
+  const titles = [
+    editing < 0 ? 'Create a profile' : 'Edit profile',
+    'What do you watch?',
+    'Pick your favourites',
+  ];
   let body;
   if (step === 0) {
     body =
@@ -219,7 +234,7 @@ function drawSetup(action) {
           btn(
             'lang:' + k,
             '<span>' +
-              esc(scriptNames[i]) +
+              esc(draft.family ? k.toUpperCase() : scriptNames[i]) +
               '</span><b>' +
               v +
               '</b>' +
@@ -257,8 +272,8 @@ function drawSetup(action) {
         .join('') +
       '</div><small>VidRift checks audio when you open a title. You can turn this off in Settings. External players may include ads.</small>';
   }
-  const stepDots = mobile ? [1, 2] : [0, 1, 2];
-  const showBack = !mobile || step > 1 || editing >= 0;
+  const stepDots = draft.family ? [1, 2] : [0, 1, 2];
+  const showBack = true;
   root.innerHTML =
     '<header class="bare">' +
     brand +
@@ -295,7 +310,7 @@ function nextStep() {
     return;
   }
   if (editing >= 0) profiles[editing] = draft;
-  else profiles.push(draft);
+  else profiles.splice(profiles.indexOf(Family.member()), 0, draft);
   persist();
   signIn(draft);
 }
@@ -306,13 +321,15 @@ function signIn(p) {
   }
   profile = p;
   registerSaved();
-  paused = p.still || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (p.family) for (const m of p.approved) catalogue.set(m.id, m);
+  paused = p.still || (tv && p.low) || matchMedia('(prefers-reduced-motion: reduce)').matches;
   applyPrefs();
   Feed.begin();
   navigate('home');
   Feed.refresh();
 }
 function applyPrefs() {
+  document.body.classList.toggle('family', Family.active());
   document.body.classList.toggle('low', !!profile.low);
   document.body.classList.toggle('still', !!profile.still);
 }
@@ -394,6 +411,7 @@ function logo(m, hero = false) {
   return hero ? '<h1>' + esc(m.title) + '</h1>' : '';
 }
 function card(m, i, mode = 'wide') {
+  if (!Family.allowed(m)) return '';
   const rank = mode === 'top',
     h = mode === 'resume' ? profile.history.find((r) => r.item.id === m.id) : null;
   const pct = h ? Math.max(1, Math.min(99, Math.round((100 * h.time) / h.duration))) : 0;
@@ -448,7 +466,11 @@ function row(title, items, mode = 'wide') {
       : '') +
     '</div><div class="rail ' +
     mode +
-    's">' +
+    's"' +
+    (profile.low
+      ? ' data-mode="' + mode + '" data-shelf="' + esc(items.map((m) => m.id).join(',')) + '"'
+      : '') +
+    '>' +
     items.map((m, i) => card(m, i, mode)).join('') +
     '</div></section>'
   );
@@ -475,7 +497,7 @@ function displaySlide(n) {
   const m = slides[slide];
   if (!m || !$('#feature')) return;
   const prev = document.activeElement?.dataset.act;
-  $('#ambient').style.backgroundImage = 'url("' + artwork(m) + '")';
+  if (!profile.low) $('#ambient').style.backgroundImage = 'url("' + artwork(m) + '")';
   $('#feature').innerHTML =
     '<img class="cover" fetchpriority="high" src="' +
     artwork(m, false, true) +
@@ -496,7 +518,14 @@ function displaySlide(n) {
   if (prev === 'watch' || prev === 'more') focusAt($('[data-act="' + prev + '"]'));
   if (!paused && slides.length > 1)
     heroTimer = setInterval(() => {
-      if (!overlay && !cinema.firstChild && !document.hidden && scrollY < 120) displaySlide(slide + 1);
+      if (
+        !overlay &&
+        !cinema.firstChild &&
+        !document.hidden &&
+        scrollY < 120 &&
+        !(tv && document.activeElement?.closest('.hero'))
+      )
+        displaySlide(slide + 1);
     }, 9500);
 }
 function homeContent() {
@@ -513,9 +542,12 @@ function homeContent() {
     .filter((m) => m.date && Feed.available(m))
     .sort(Feed.byDate)
     .slice(0, 16);
-  const now = Feed.trending.filter((m) => page === 'home' || (page === 'tv') === isTV(m));
+  const now = Feed.trending.filter(
+    (m) => Family.allowed(m) && (page === 'home' || (page === 'tv') === isTV(m)),
+  );
   let html =
-    (slides.length ? heroHTML() : Library.loading()) +
+    (page === 'home' ? Family.quick() : '') +
+    (slides.length ? heroHTML() : Family.active() ? Family.empty() : Library.loading()) +
     (sessionToken
       ? '<div class="feedline"><span class="signal ' +
         (Feed.running ? 'pending' : '') +
@@ -524,12 +556,19 @@ function homeContent() {
         '</span></div>'
       : '') +
     row('Continue watching', resumes, 'resume') +
+    (page === 'home' ? '<div id="homeIptvShelf">' + IPTV.homeShelfHTML() + '</div>' : '') +
     row('Top 10 for ' + profile.name, picks.slice(0, 10), 'top');
   const playable = picks.filter((m) => streams(m).length);
   if (page === 'home' && !sessionToken) html += row('Ready to play', playable);
   html +=
     row('Latest releases', newest) +
-    (page === 'home' ? '<div id="homeIptvShelf">' + IPTV.homeShelfHTML() + '</div>' : '') +
+    row(
+      'Highest rated on IMDb',
+      pool
+        .filter((m) => m.imdb > 0)
+        .sort(Feed.byIMDb)
+        .slice(0, 12),
+    ) +
     row('Trending today', now.slice(0, 14));
   if (page === 'home' && sessionToken) html += row('Ready to play', playable);
   if (page !== 'tv') {
@@ -546,12 +585,14 @@ function homeContent() {
 }
 function navigate(to, reset = true) {
   if (!profile) return;
+  Sports.stopClock();
   clearInterval(heroTimer);
   clearTimeout(searchTimer);
   revision++;
   searchSeq++;
   if (typeof IPTV !== 'undefined') IPTV.stopPreview();
   if (overlay) closeLayer();
+  Experience.reset();
   page = to;
   if (reset) {
     query = '';
@@ -566,7 +607,9 @@ function navigate(to, reset = true) {
     html =
       '<form id="searchform"><div class="searchfield">' +
       icon('search') +
-      '<input type="search" maxlength="90" autocomplete="off" placeholder="Movies, shows, IPTV channels or IMDb ID" aria-label="Search movies, shows, IPTV channels or IMDb ID" id="query"></div></form><div id="recent"></div><div id="searchGenres" class="chips"></div><div id="results"></div>';
+      '<input type="search" maxlength="90" autocomplete="off" placeholder="Title, year, person or channel" aria-label="Search movies, shows, IPTV channels or IMDb ID" id="query"></div></form><div id="recent"></div>' +
+      Experience.filters() +
+      '<div id="searchGenres" class="chips"></div><div id="results"></div>';
   if (page === 'saved')
     html =
       '<h1>My List</h1>' +
@@ -582,7 +625,7 @@ function navigate(to, reset = true) {
   if (page === 'discover')
     html =
       '<div class="discoverhead"><h1>Discover</h1>' +
-      pill('online:manual', 'Play by ID', 'play') +
+      (Family.active() ? '' : pill('online:manual', 'Play by ID', 'play')) +
       ' </div><div id="filters"></div><div id="results"></div>';
   if (page === 'settings') html = settingsHTML();
   if (page === 'iptv') html = IPTV.layout();
@@ -597,7 +640,7 @@ function navigate(to, reset = true) {
     btn('credits', 'About OTT Pro · TMDB & JustWatch', 'textbtn') +
     '</footer></main>';
   if ($('#feature')) displaySlide(0);
-  else $('#ambient').style.backgroundImage = 'url("' + artwork(ranking()[0]) + '")';
+  else if (!profile.low) $('#ambient').style.backgroundImage = 'url("' + artwork(ranking()[0]) + '")';
   if (page === 'search') {
     genre = '';
     drawRecent();
@@ -606,7 +649,8 @@ function navigate(to, reset = true) {
   }
   if (page === 'discover') discover();
   activatePage();
-  if (page === 'home') IPTV.ensureLoaded();
+  Experience.shelves();
+  if (page === 'home') IPTV.loadHome();
   if (page === 'iptv') IPTV.mount();
   if (page === 'sports') Sports.mount();
   if (page === 'search') $('#query').focus({ preventScroll: true });
@@ -650,8 +694,7 @@ function discover(action) {
     (m) => (!language || m.lang === language) && (!genre || matchesGenre(m, genre)),
   );
   if (sort === 'Newest') items.sort(Feed.byDate);
-  const canCheck =
-    sessionToken && sort === 'IMDb rating' && items.some((m) => !m.imdb && Feed.checkable(m));
+  const canCheck = sessionToken && sort === 'IMDb rating' && items.some((m) => !m.imdb && Feed.checkable(m));
   if (sort === 'IMDb rating') items = items.filter((m) => m.imdb > 0).sort(Feed.byIMDb);
   if (sort === 'TMDB rating') items.sort((a, b) => b.score - a.score);
   $('#results').innerHTML =
@@ -660,7 +703,9 @@ function discover(action) {
     (sort === 'IMDb rating' ? ' titles with IMDb scores</h2>' : ' titles</h2>') +
     (canCheck ? pill('checkratings', 'Get more IMDb scores', 'refresh', 'moreIMDb') : '') +
     grid(items) +
-    (sessionToken ? pill('load', 'Load more ' + languages[language || profile.langs[0]], 'plus') : '');
+    (!Family.active() && sessionToken
+      ? pill('load', 'Load more ' + languages[language || profile.langs[0]], 'plus')
+      : '');
   if (action) focusAt($('[data-act="' + action + '"]'));
 }
 function settingsHTML() {
@@ -680,19 +725,18 @@ function settingsHTML() {
       profile.langs.map((k) => languages[k]).join(' · '),
       'Edit',
     ) +
-    (mobile ? '' : setting('switch', 'Who’s watching?', 'Switch or create a profile', 'Switch')) +
-    setting(
-      'still',
-      'Reduce motion',
-      'Stop automatic slides and transitions',
-      profile.still ? 'On' : 'Off',
-    ) +
-    setting(
-      'low',
-      'Simpler graphics',
-      'Disable the ambient glow and blur on slower TVs',
-      profile.low ? 'On' : 'Off',
-    ) +
+    setting('switch', 'Who’s watching?', 'Switch or create a profile', 'Switch') +
+    Experience.mode() +
+    setting('still', 'Reduce motion', 'Stop automatic slides and transitions', profile.still ? 'On' : 'Off') +
+    (tv
+      ? ''
+      : setting(
+          'low',
+          'Simpler graphics',
+          'Disable the ambient glow and blur on slower TVs',
+          profile.low ? 'On' : 'Off',
+        )) +
+    (tv ? setting('remoteHelp', 'Using the remote', 'Playback, channels and episodes', 'Guide') : '') +
     '<h2>Playback & discovery</h2>' +
     setting(
       'online:prefs',
@@ -706,7 +750,7 @@ function settingsHTML() {
       'Connect to VidRift when you open a title to find audio and quality options.',
       profile.skipChecks ? 'Off' : 'On',
     ) +
-    setting('online:manual', 'Play by ID', 'Movie, series or anime', 'Open') +
+    (Family.active() ? '' : setting('online:manual', 'Play by ID', 'Movie, series or anime', 'Open')) +
     setting('details:sample', 'Afterglow', 'Play the included 30-second silent short', 'Open') +
     setting(
       'network',
@@ -732,12 +776,7 @@ function settingsHTML() {
       'Save searches and viewing progress on this device',
       profile.remember ? 'On' : 'Off',
     ) +
-    setting(
-      'clearhistory',
-      'Clear watch history',
-      'Remove all resume positions for this profile',
-      'Clear',
-    ) +
+    setting('clearhistory', 'Clear watch history', 'Remove all resume positions for this profile', 'Clear') +
     setting(
       'clearsearch',
       'Clear recent searches',
@@ -802,10 +841,10 @@ function outside(url, title) {
   return '<a rel="noreferrer" href="' + esc(url) + '" class="pill">' + esc(title) + icon('out') + '</a>';
 }
 function trailerLink(key) {
-  return /^[\w-]{11}$/.test(key) ? outside('https://www.youtube.com/watch?v=' + key, 'Trailer') : '';
+  return /^[\w-]{11}$/.test(key) ? outside('https://www.youtube.com/watch?v=' + key, 'YouTube') : '';
 }
 function showDetails(m) {
-  if (!m) return;
+  if (!m || !Family.allowed(m)) return;
   detail = m;
   Library.details(m);
 }
@@ -879,7 +918,7 @@ async function loadRemote(button, first = false) {
 function credits() {
   openLayer(
     'credits',
-    '<h2>OTT Pro</h2><p>Version 1.3 · Personal edition</p><p>Profiles, lists and history stay on this device. Anyone using this app can switch profiles. There are no ad or analytics SDKs.</p><p>Live discovery uses the bundled TMDB key. Agregarr provides IMDb scores from public title IDs. You can turn off Live discovery in Settings. Direct playback contacts your video host. Opening a title with VidRift audio checks on sends its ID to the player before you press Play. External players see network details. They can display ads, access their own storage and process data under their own policies.</p><img class="tmdb" alt="TMDB" src="art/tmdb.svg"><p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p><p>Availability data powered by JustWatch. Scores are out of 10. IPTV uses iptv-org playlists. Streams contact broadcasters directly. Home ranks reflect preferences, not a live chart.</p><p>Manrope and Outfit fonts · SIL Open Font License</p>' +
+    '<h2>OTT Pro</h2><p>Family &amp; TV update · Personal edition</p><p>Profiles, lists and history stay on this device. Anyone using this app can switch profiles. There are no ad or analytics SDKs.</p><p>Live discovery uses the bundled TMDB key. Agregarr provides IMDb scores from public title IDs. You can turn off Live discovery in Settings. Direct playback contacts your video host. Opening a title with VidRift audio checks on sends its ID to the player before you press Play. External players see network details. They can display ads, access their own storage and process data under their own policies.</p><img class="tmdb" alt="TMDB" src="art/tmdb.svg"><p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p><p>Availability data powered by JustWatch. Scores are out of 10. IPTV uses iptv-org playlists. Streams contact broadcasters directly. Home ranks reflect preferences, not a live chart.</p><p>Manrope and Outfit fonts · SIL Open Font License</p>' +
       pill('close', 'Done', '', 'primary'),
   );
 }
@@ -898,6 +937,20 @@ async function act(button) {
   const [a, v] = button.dataset.act.split(':');
   const i = Number(v),
     action = button.dataset.act;
+  if (a === 'family') return signIn(Family.member());
+  if (a === 'remoteHelp')
+    return openLayer(
+      'familyReviewHelp',
+      '<h2>Using the remote</h2><p><b>OK</b> opens a card. On a movie, use OK to play or pause. Left and Right seek. Up or Down opens playback options.</p><p><b>Live TV</b> · Use Up or Down to change channels and Right or Left to select a control. Press OK to reveal hidden controls.</p><p><b>Episodes</b> · Select a season with OK. Press Right to choose an episode or Left to return to seasons.</p><p><b>Back</b> closes the current view. Home and Volume work as usual.</p>' +
+        pill('close', 'Got it', 'done', 'primary'),
+    );
+  if (a === 'performance') return Experience.setMode(v);
+  if (a === 'searchType') return Experience.select(v);
+  if (a === 'familyReview') return Family.review();
+  if (a === 'reviewApply') return Family.apply();
+  if (a === 'reviewCancel') return showDetails(detail);
+  if (Family.active() && (a === 'link' || a === 'openurl' || action === 'online:manual' || a === 'load'))
+    return;
   if (a === 'ch') return IPTV.action(v, button);
   if (a === 'sp') return Sports.action(button.dataset.act.slice(3));
   if (a === 'lib') return Library.action(action.slice(4), button);
@@ -980,7 +1033,7 @@ async function act(button) {
   if (a === 'create' || a === 'edit') {
     if (a === 'edit') {
       const ix = profiles.indexOf(profile);
-      if (mobile) setup(ix >= 0 ? ix : 0);
+      if (profile.family) setup(ix);
       else {
         showProfiles();
         setup(ix);
@@ -999,22 +1052,7 @@ async function act(button) {
     drawSetup(action);
     return;
   }
-  if (a === 'setupback') {
-    if (mobile) {
-      if (step > 1) {
-        step--;
-        drawSetup();
-      } else if (editing >= 0 && profile) {
-        navigate('settings');
-      } else {
-        navigate('home');
-      }
-    } else if (step) {
-      step--;
-      drawSetup();
-    } else showProfiles();
-    return;
-  }
+  if (a === 'setupback') return window.ottBack();
   if (a === 'continue') {
     nextStep();
     return;
@@ -1064,7 +1102,16 @@ async function act(button) {
     return;
   }
   if (a === 'watch' || a === 'more') {
-    showDetails(slides[slide]);
+    const picked = slides[slide];
+    if (
+      a === 'watch' &&
+      picked &&
+      Family.allowed(picked) &&
+      /^[mt]\d+$/.test(picked.id) &&
+      !['Upcoming', 'In cinemas'].includes(picked.availability)
+    )
+      return Online.quick(picked);
+    showDetails(picked);
     return;
   }
   if (a === 'details' || a === 'resume') {
@@ -1073,6 +1120,8 @@ async function act(button) {
       drawRecent();
     }
     const m = catalogue.get(v);
+    if (a === 'resume' && m && Family.allowed(m) && profile.history.some((h) => h.item.id === v && h.online))
+      return Online.quick(m);
     showDetails(m);
     return;
   }
@@ -1124,13 +1173,17 @@ async function act(button) {
   if (a === 'confirm') {
     closeLayer();
     if (v === 'remove') {
+      if (profiles[editing]?.family) return;
       profiles.splice(editing, 1);
       persist();
       showProfiles();
       return;
     }
-    if (v === 'clearhistory') profile.history = [];
-    else profile.recent = [];
+    if (v === 'clearhistory') {
+      profile.history = [];
+      profile.episodes = {};
+      profile.lastChannels = [];
+    } else profile.recent = [];
     persist();
     navigate(page);
     return;
@@ -1145,7 +1198,7 @@ async function act(button) {
   if (['still', 'remember', 'low'].includes(a)) {
     profile[a] = !profile[a];
     applyPrefs();
-    if (a === 'still') paused = profile.still;
+    if (a === 'still') paused = profile.still || (tv && profile.low);
     persist();
     button.querySelector('em').textContent = profile[a] ? 'On' : 'Off';
     return;

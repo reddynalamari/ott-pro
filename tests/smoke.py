@@ -41,6 +41,10 @@ def data(u):
     if '/discover/' in u.path:
         assert q['watch_region']==['IN'] and 'flatrate' in q['with_watch_monetization_types'][0]
         return dict(results=[row(2,'Test series',True)] if u.path.endswith('tv') else [row(1,'Test feature'),row(4,'Gated movie')])
+    if u.path.endswith('/search/person'):
+        return dict(results=[dict(id=12,name='Test Actor')])
+    if u.path.endswith('/person/12/combined_credits'):
+        return dict(cast=[dict(**row(21,'Actor feature'),media_type='movie')],crew=[])
     if '/search/' in u.path:
         if u.path.endswith('/tv'):return dict(results=[])
         return dict(results=[row(5,'Bāhubali'),row(6,'DSP'),row(7,'Baahubali Part Two'),row(8,'Other Bahubali')])
@@ -63,6 +67,10 @@ def channels(path):
     return t
 def serve(r):
     u=urlparse(r.request.url)
+    if u.hostname in ('raw.githubusercontent.com', ):
+        r.fulfill(status=404,headers={'Access-Control-Allow-Origin':'*'});return
+    if u.hostname=='ottpro.example' and u.path=='/config.js':
+        r.fulfill(body="const TMDB_CREDENTIAL='00000000000000000000000000000000',CRICKET_KEY=''",content_type='application/javascript');return
     if u.hostname=='ottpro.example':
         f=(web/u.path.lstrip('/')).resolve()
         if web in f.parents and f.is_file():r.fulfill(path=str(f));return
@@ -72,6 +80,13 @@ def serve(r):
         r.fulfill(body=json.dumps(data(u) if u.hostname=='api.themoviedb.org' else []),content_type='application/json',headers=cors);return
     if u.hostname=='embed.vidrift.net':
         r.fulfill(body=fixture,content_type='text/html');return
+    if u.hostname=='streamer.st':
+        r.fulfill(body='<button>Live test</button>',content_type='text/html');return
+    if u.hostname in ('api.ppv.st','streamfree.top','aurasports.live','aurasports.xyz'):
+        items=[dict(stream_key='cric',name='India vs Australia',category='Cricket',
+                    iframe='https://streamer.st/test'),dict(stream_key='other',name='Other match',category='Football')]
+        fixture_data={'streams':items} if u.hostname=='streamfree.top' else {'streams':[],'schedule':[]}
+        r.fulfill(body=json.dumps(fixture_data),content_type='application/json',headers=cors);return
     if u.hostname=='iptv-org.github.io':
         r.fulfill(body=channels(u.path),content_type='text/plain',headers=cors);return
     if u.hostname=='streams.example.org':
@@ -125,9 +140,9 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
     assert p.evaluate("Tracks.plans(Players.fromKey('m1'),profile.langs).every(x=>x.server!=='bad')")
     assert p.evaluate("Tracks.plans(Players.fromKey('m1'),['en','te'])[0].server")== 'a'
     click('lib:track1')
-    assert p.locator('.track.best').inner_text().startswith('English')
+    assert p.locator('.track.best[data-act^="lib:track"]').inner_text().startswith('English')
     click('lib:track1')
-    assert p.locator('.track.best').inner_text().startswith('Telugu')
+    assert p.locator('.track.best[data-act^="lib:track"]').inner_text().startswith('Telugu')
     click('lib:play');playing();p.keyboard.press('Escape')
     assert not p.locator('iframe').count()
     click('details:m4')
@@ -136,16 +151,13 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
     click('close')
     print('PASS Live menu simulation, failed server exclusion, click gate, Telugu 1080p ahead of English 4K, profile order, one player')
     click('details:t2')
-    p.select_option('#season','2')
+    click('lib:season2')
     p.wait_for_selector('[data-act="lib:ep2"]')
     assert 'S2 E1' in p.inner_text('#mainAction')
     assert p.locator('.episodeRow.future').count()==1 and p.locator('.episodeRow img').count()==3
     for x,y in [(320,650),(390,844),(844,390),(960,540),(1366,768),(1920,1080)]:
         p.set_viewport_size(dict(width=x,height=y));layout()
     click('lib:ep2')
-    assert 'S2 E2' in p.inner_text('#mainAction')
-    assert not p.locator('#onlineFrame').count()
-    click('lib:play')
     assert '/tv/2/2/2?' in playing()
     p.keyboard.press('Escape')
     p.wait_for_selector('#season')
@@ -159,9 +171,14 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
     assert not p.locator('#probe iframe,[data-act="lib:play"]').count()
     click('close');click('lib:other')
     assert 'Other Bahubali' in p.inner_text('#results') and 'DSP' not in p.inner_text('#results')
-    print('PASS Search filtering, optional extra title matches, OTT and theatrical statuses')
+    click('searchType:movie');p.fill('#query','Bahubali 2013')
+    until(p,"document.querySelector('#results')?.textContent.includes('No matching titles')")
+    click('searchType:people');p.fill('#query','Test Actor')
+    until(p,"document.querySelector('#results')?.textContent.includes('Actor feature')")
+    print('PASS Search filtering, optional extra title matches, OTT and theatrical statuses, year and cast search')
     click('go:iptv');p.wait_for_selector('.station')
-    assert p.locator('#groups button').all_text_contents()==['Favourites','Telugu','India','English','All']
+    assert p.locator('#groups button').all_text_contents()==['Favourites','Recent','Telugu','India','English','All']
+    click('ch:group5')
     assert p.locator('#channelRows h2').all_text_contents()==['Telugu 1','India 2','English 2']
     assert 'Canal' not in p.inner_text('#channelRows') and 'No HTTPS stream' in p.inner_text('#channelRows')
     p.fill('#channelSearch','alpha');assert p.locator('.station').count()==1
@@ -184,19 +201,100 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
     click('details:t2')
     p.wait_for_selector('#season')
     assert not p.locator('iframe').count()
-    p.locator('#season').focus()
-    p.keyboard.press('ArrowRight')
-    assert p.input_value('#season')=='2'
+    p.locator('.seasonKey.chosen').focus()
+    p.keyboard.press('ArrowDown');p.keyboard.press('Enter')
+    assert p.locator('.seasonKey.chosen').get_attribute('data-act')=='lib:season2'
     p.wait_for_selector('[data-act="lib:ep1"]')
-    p.keyboard.press('ArrowDown')
+    p.keyboard.press('ArrowRight')
     assert p.evaluate('document.activeElement.dataset.act')=='lib:ep1'
     p.keyboard.press('ArrowDown');p.keyboard.press('Enter')
-    assert 'S2 E2' in p.inner_text('#mainAction')
-    p.keyboard.press('Enter')
     p.wait_for_selector('#onlineFrame')
     frame('#onlineFrame').wait_for_url('https://embed.vidrift.net/embed/tv/2/2/2**')
     p.keyboard.press('ArrowUp');assert p.locator('.odrawer').is_visible()
     p.keyboard.press('Escape');p.keyboard.press('Escape');p.wait_for_selector('#season')
     assert not errors,errors
     print('PASS TV remote season and episode navigation, player menu, Back and saved profile privacy choice')
+    click('close')
+    click('go:home')
+    p.wait_for_selector('.homeChCard')
+    p.locator('.homeChCard').first.focus()
+    p.keyboard.press('ArrowUp')
+    assert p.evaluate('document.activeElement.dataset.act')=='ch:telugu'
+    p.keyboard.press('ArrowDown')
+    assert p.evaluate("document.activeElement.matches('.homeChCard')")
+    p.keyboard.press('Enter')
+    p.wait_for_selector('#liveFrame')
+    assert p.evaluate("page==='home'&&IPTV.active()")
+    until(frame('#liveFrame'),"document.querySelector('video').currentTime>0",timeout=18000)
+    p.keyboard.press('Escape')
+    assert p.evaluate("document.activeElement.matches('.homeChCard')")
+    p.keyboard.press('ArrowUp');p.keyboard.press('Enter')
+    until(p,"document.querySelector('#groups .chosen')?.textContent==='Telugu'")
+    p.locator('.station').first.focus()
+    p.wait_for_selector('.miniLiveFrame',timeout=5200)
+    assert not p.locator('#liveFrame').count()
+    p.wait_for_selector('#liveFrame',timeout=9000)
+    assert not p.locator('.miniLiveFrame').count()
+    p.keyboard.press('Escape')
+    assert p.evaluate("page==='iptv'&&!IPTV.active()")
+    print('PASS Home direct playback, Open to Telugu, D-pad focus, preview, automatic playback, Back')
+    click('go:home');click('details:m1')
+    click('familyReview');click('reviewApply');click('close')
+    click('switch');click('family')
+    until(p,"!Feed.running && Family.active()")
+    assert p.evaluate("profile.low && !!document.activeElement.closest('.familyQuick')")
+    assert p.evaluate("ranking().map(m=>m.id)")==['m1']
+    click('go:search');p.fill('#query','bahubali')
+    p.wait_for_timeout(550)
+    assert not p.locator('#results [data-act^="details:"]').count()
+    click('go:settings');click('performance:max')
+    assert p.evaluate("!profile.low")
+    click('performance:lite')
+    assert p.evaluate("profile.low")
+    click('switch');click('user:0')
+    until(p,"!Feed.running")
+    assert p.evaluate('!Family.active() && !profile.low')
+    click('details:m1');click('familyReview');click('reviewApply');click('close')
+    click('switch');click('family')
+    until(p,"!Feed.running && !!document.querySelector('.familyEmpty')")
+    assert p.evaluate('!ranking().length && !profile.approved.length')
+    assert not errors,errors
+    print('PASS Family default Lite, approval, search isolation, profile-specific modes and revocation')
+    # A brand-new TV context cannot reuse snapshots or language lists.
+    p.close()
+    p=b.new_page(viewport=dict(width=960,height=540))
+    p.set_default_timeout(7500)
+    paths=[]
+    p.on('pageerror',lambda e:errors.append(str(e)))
+    p.on('request',lambda req:paths.append(urlparse(req.url).path))
+    p.route('**/*',serve)
+    p.goto(base+'/index.html?tv=1')
+    assert p.evaluate('document.activeElement.dataset.act')=='family'
+    p.keyboard.press('Enter')
+    p.wait_for_selector('.homeChCard')
+    assert p.evaluate("profile.family && profile.low && document.activeElement.matches('.quickChoice')")
+    assert [url for url in paths if url.endswith('.m3u')]==['/iptv/languages/tel.m3u'],paths
+    p.keyboard.press('Enter')
+    until(p,"IPTV.loadedCount()===5&&!IPTV.isBusy()")
+    assert '/iptv/index.m3u' in paths and '/iptv/countries/in.m3u' in paths
+    click('ch:group3')
+    stations=p.locator('.station')
+    assert stations.count()==2
+    stations.first.focus()
+    p.keyboard.press('ArrowRight')
+    assert stations.nth(1).evaluate('e=>document.activeElement===e')
+    p.keyboard.press('ArrowLeft')
+    assert stations.first.evaluate('e=>document.activeElement===e')
+    click('go:sports');p.wait_for_selector('.sportCard')
+    assert p.locator('.sportCard').count()==1 and 'India vs Australia' in p.inner_text('.sportCard')
+    click('sp:watch:sf:cric');p.wait_for_selector('#sportsFrame')
+    p.keyboard.press('ArrowRight');p.keyboard.press('Enter')
+    until(p,"document.activeElement.id==='sportsFrame'")
+    p.evaluate('window.ottBack()')
+    assert p.evaluate("document.activeElement.dataset.act==='sp:focus'")
+    p.keyboard.press('Escape')
+    assert not p.locator('iframe').count()
+    click('go:settings');click('remoteHelp');p.keyboard.press('Escape')
+    assert not errors,errors
+    print('PASS Fresh Family TV loads one playlist before Open. Full directory, cricket, player focus and remote guide work.')
     b.close()

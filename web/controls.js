@@ -108,6 +108,10 @@ function startPlayer(m, index) {
 }
 function media(cmd) {
   if (IPTV.active()) return IPTV.control(cmd);
+  if (Sports.active()) {
+    if (cmd === 'pause' && document.hidden) Sports.close();
+    return;
+  }
   if (Online.active()) return Online.transport(cmd);
   if (!current) return;
   const v = current.video;
@@ -170,7 +174,9 @@ function media(cmd) {
     const promise = entering ? cinema.requestFullscreen?.() : document.exitFullscreen?.();
     if (mobile) {
       if (entering) {
-        promise?.then?.(() => screen.orientation?.lock?.('landscape')?.catch?.(() => {})).catch(() => notify('Full screen unavailable.'));
+        promise
+          ?.then?.(() => screen.orientation?.lock?.('landscape')?.catch?.(() => {}))
+          .catch(() => notify('Full screen unavailable.'));
         if (!promise) screen.orientation?.lock?.('landscape')?.catch?.(() => {});
       } else {
         try {
@@ -187,6 +193,10 @@ window.ottBack = () => {
     return true;
   }
   if (Sports.active()) {
+    if (tv && document.activeElement === $('#sportsFrame')) {
+      place($('[data-act="sp:focus"]'));
+      return true;
+    }
     Sports.close();
     return true;
   }
@@ -201,19 +211,14 @@ window.ottBack = () => {
   }
   if (current) media('exit');
   else if (overlay) {
-    if (overlay === 'link') showDetails(detail);
+    if (overlay === 'link' || overlay === 'familyReview') showDetails(detail);
     else closeLayer();
   } else if (page === 'setup') {
-    if (mobile) {
-      if (step > 1) {
-        step--;
-        drawSetup();
-      } else if (editing >= 0 && profile) navigate('settings');
-      else return false;
-    } else if (step) {
+    if (step > (draft.family ? 1 : 0)) {
       step--;
       drawSetup();
-    } else showProfiles();
+    } else if (draft.family && profile) navigate('settings');
+    else showProfiles();
   } else if (page === 'profiles') {
     if (!manage) return false;
     manage = false;
@@ -227,29 +232,115 @@ window.ottBack = () => {
   return true;
 };
 function candidates() {
-  const scope = IPTV.active() || Sports.active()
-    ? cinema
-    : Online.active()
-      ? Online.scope()
-      : current
-        ? cinema
-        : overlay
-          ? layer
-          : root;
+  const scope =
+    IPTV.active() || Sports.active()
+      ? cinema
+      : Online.active()
+        ? Online.scope()
+        : current
+          ? cinema
+          : overlay
+            ? layer
+            : root;
   return Array.from(scope.querySelectorAll('button:not(:disabled),a[href],input,select')).filter(
     (e) => e.offsetWidth && e.offsetHeight,
   );
 }
 function place(el) {
   if (!el) return;
+  const episodes = tv && el.closest('.seasonLayout');
+  if (episodes) {
+    const box = episodes.getBoundingClientRect();
+    if (box.bottom > innerHeight || box.top < 0)
+      episodes.closest('#episodes').scrollIntoView({ block: 'start', behavior: 'auto' });
+  }
   el.focus({ preventScroll: true });
   if (!el.closest('header')) el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
   if (el.closest('.mainbar') && !overlay) scrollTo(0, 0);
+  if (tv && !overlay && !cinema.firstChild && !el.closest('header')) {
+    const top = $('.mainbar')?.getBoundingClientRect().bottom || 0;
+    const y = el.getBoundingClientRect().top;
+    if (y < top + 10) scrollBy(0, y - top - 15);
+  }
 }
 // Score spatial neighbours, keeping horizontal movement in a single rail.
 function move(key) {
-  const origin = document.activeElement,
-    list = candidates();
+  const origin = document.activeElement;
+  const horizontal = key === 'ArrowLeft' || key === 'ArrowRight';
+  const signStep = key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1;
+  const activeRail = origin.closest('.rail');
+  // Adjacent channel focus is constant work even with hundreds of results.
+  const station = tv && origin.closest('.stationWrap');
+  if (station) {
+    if (horizontal) {
+      // Stars are in the playback bar on TV. One press moves by one channel.
+      const next = signStep > 0 ? station.nextElementSibling : station.previousElementSibling;
+      if (next && next.offsetTop === station.offsetTop) place(next.querySelector('.station'));
+      return;
+    } else {
+      const grid = station.parentElement;
+      const cols = getComputedStyle(grid).gridTemplateColumns.split(/ +/).length;
+      let next = station;
+      for (let i = 0; i < cols && next; i++)
+        next = signStep > 0 ? next.nextElementSibling : next.previousElementSibling;
+      if (next) return place(next.querySelector('.station'));
+    }
+  }
+  if (horizontal && activeRail) {
+    const next = signStep > 0 ? origin.nextElementSibling : origin.previousElementSibling;
+    if (next) place(next);
+    return;
+  }
+  if (tv && !horizontal && origin.matches('.homeSeeAll,[data-act="clearhistory"]')) {
+    const own = origin.closest('.shelf').querySelector('.rail');
+    Experience.hydrate(own);
+    if (signStep > 0 && own.querySelector('button')) return place(own.querySelector('button'));
+  }
+  if (tv && !horizontal && activeRail) {
+    const shelf = activeRail.closest('.shelf');
+    const shortcut = shelf?.querySelector('.homeSeeAll,[data-act="clearhistory"]');
+    if (signStep < 0 && shortcut) return place(shortcut);
+    const rows = $$('.shelf');
+    const target = rows[rows.indexOf(shelf) + signStep];
+    if (target) {
+      const rail = target.querySelector('.rail');
+      Experience.hydrate(rail);
+      if (rail?.querySelector('.homePending')) return place(target.querySelector('.homeSeeAll'));
+      if (rail?.firstElementChild?.matches('button')) {
+        const box = origin.getBoundingClientRect();
+        const dest = document
+          .elementFromPoint(
+            box.left + box.width / 2,
+            Math.max(0, Math.min(innerHeight - 1, rail.getBoundingClientRect().top + 20)),
+          )
+          ?.closest('.tile');
+        const guess = Math.max(
+          0,
+          Math.round(
+            (rail.scrollLeft + box.left - rail.getBoundingClientRect().left) /
+              (rail.children[1]?.offsetLeft - rail.firstElementChild.offsetLeft ||
+                rail.firstElementChild.offsetWidth ||
+                1),
+          ),
+        );
+        place(rail.contains(dest) ? dest : rail.children[Math.min(guess, rail.children.length - 1)]);
+        return;
+      }
+    }
+  }
+  if (tv && origin.closest('#episodes')) {
+    const row = origin.closest('.episodeRow'),
+      season = origin.closest('.seasonKey');
+    if (row && key === 'ArrowLeft') return place($('.seasonKey.chosen'));
+    if (season && key === 'ArrowRight') return place($('button.episodeRow.upnext') || $('button.episodeRow'));
+    if (!horizontal && (season || row)) {
+      const ls = $$(season ? '.seasonKey' : 'button.episodeRow');
+      const n = ls[ls.indexOf(origin) + signStep];
+      if (n) return place(n);
+      if (signStep < 0) return place($('[data-act="lib:play"]') || $('#savebox button'));
+    }
+  }
+  const list = candidates();
   if (!list.includes(origin)) {
     place(list[0]);
     return;
@@ -307,9 +398,14 @@ document.addEventListener('keydown', (e) => {
     window.ottBack();
     return;
   }
+  if (tv && e.repeat && k === 'Enter') {
+    e.preventDefault();
+    return;
+  }
   if (IPTV.active() && IPTV.key(e)) return;
+
   if (Online.active() && Online.key(e)) return;
-  if (el?.id === 'season' && ['ArrowLeft', 'ArrowRight'].includes(k)) {
+  if (el?.tagName === 'SELECT' && el?.id === 'season' && ['ArrowLeft', 'ArrowRight'].includes(k)) {
     e.preventDefault();
     el.selectedIndex = Math.min(
       el.options.length - 1,
@@ -375,11 +471,15 @@ document.addEventListener('keydown', (e) => {
   }
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) Tracks.stop();
-  if (document.hidden) media('pause');
+  if (document.hidden) window.ottSuspend();
 });
+window.ottSuspend = () => {
+  Tracks.stop();
+  IPTV.stopPreview();
+  Library.cancelCheck();
+  if (Sports.active()) Sports.close();
+  else media('pause');
+  if (current) updateProgress(true);
+};
 window.addEventListener('pagehide', () => updateProgress(true));
-if (mobile) {
-  if (profiles.length) signIn(profiles[0]);
-  else setup(-1);
-} else showProfiles();
+showProfiles();

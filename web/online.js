@@ -284,6 +284,7 @@ const Online = (() => {
     return Players.options(opt);
   }
   function quick(item, season, episode) {
+    if (!Family.allowed(item)) return;
     const c = Players.fromKey(item.id);
     let provider = profile.online?.provider || 'vidrift';
     if (
@@ -301,7 +302,8 @@ const Online = (() => {
       o.resume &&
       (h.online.season ?? 1) === (c.season ?? 1) &&
       (h.online.episode ?? 1) === (c.episode ?? 1);
-    const t = resume ? Math.floor(h.time) : 0;
+    const position = c.kind === 'tv' && o.resume ? Experience.progress(item.id, c.season, c.episode) : null;
+    const t = position ? (position.done ? 0 : Math.floor(position.time)) : resume ? Math.floor(h.time) : 0;
     const preferred = provider === 'vidrift' ? Tracks.plans(c, profile.langs)[0] : null;
     const audioLang = preferred ? preferred.lang : item.lang;
     const desiredSub = Tracks.desiredSubtitle(audioLang, item, profile.langs);
@@ -456,6 +458,7 @@ const Online = (() => {
     preferred = null,
     desiredSub = '',
   ) {
+    if (!Family.allowed(item)) return;
     Tracks.stop();
     clearTimeout(noticeTimer);
     $('#notice').classList.remove('on');
@@ -491,10 +494,7 @@ const Online = (() => {
     cinema.innerHTML =
       '<div class="oscreen"><div class="oframebox"></div>' +
       '<div class="playerMenu">' +
-      (mobile
-        ? tool('online:leave', 'back', 'Back') +
-          tool('online:expand', 'expand', 'Full screen')
-        : '') +
+      (mobile ? tool('online:leave', 'back', 'Back') + tool('online:expand', 'expand', 'Full screen') : '') +
       tool('online:drawer', 'gear', 'Playback options') +
       '</div>' +
       '<div hidden><b id="oname"></b><small id="ostatus" role="status"></small><span id="ometrics"></span></div>' +
@@ -546,8 +546,11 @@ const Online = (() => {
     });
     s.timer = setTimeout(() => {
       if (session !== s) return;
-      if (!s.ready || !s.activity)
-        status('No playback signal yet. Tap the player or choose Change player.');
+      if (!s.ready || !s.activity) {
+        status('No playback signal yet. Try another player.');
+        if (tv && !s.drawer) drawer();
+        else notify('No playback signal. Open playback options to try another player.');
+      }
     }, 16000);
     if (provider === 'binge' && time != null) s.queue.push({ command: 'seek', value: Number(time) });
     frame.src = src;
@@ -626,9 +629,16 @@ const Online = (() => {
   }
   function save(force = false) {
     const s = session;
-    if (!s || !profile?.remember || !s.activity || (!force && Math.abs(s.lastSave - s.time) < 2)) return;
+    if (
+      !s ||
+      !profile?.remember ||
+      !s.activity ||
+      (!force && s.lastSave >= 0 && Math.abs(s.lastSave - s.time) < (profile.low ? 8 : 3))
+    )
+      return;
     if (!s.completed && !(s.duration > 0 && s.time > 0.25 && s.time <= s.duration + 2)) return;
     s.lastSave = s.time;
+    Experience.record(s);
     profile.history = profile.history.filter((h) => h.item.id !== s.item.id);
     if (!s.completed && s.time / s.duration < 0.985) {
       const online = { provider: s.provider, season: s.content.season, episode: s.content.episode };
@@ -723,7 +733,10 @@ const Online = (() => {
       clearTimeout(s.timer);
       const reason = msg.reason || msg.command || 'No playable source';
       status('Playback issue · ' + reason);
-      if (reason !== 'click-required') notify('Player · ' + reason + '. Use the gear to change player.');
+      if (reason !== 'click-required') {
+        notify('Unable to play. Try another player.');
+        if (tv && !s.drawer) drawer();
+      }
       return;
     }
     if (event === 'ack') {
@@ -787,7 +800,8 @@ const Online = (() => {
     el.hidden = !s.drawer;
     if (!s.drawer) {
       el.innerHTML = '';
-      focusAt($('[data-act="online:drawer"]'), true);
+      if (tv) cinema.focus({ preventScroll: true });
+      else focusAt($('[data-act="online:drawer"]'), true);
       return;
     }
     const vid = s.provider === 'vidarium',
@@ -929,7 +943,10 @@ const Online = (() => {
     }
   }
   function back() {
-    if (session.drawer) drawer();
+    if (document.activeElement === session.frame && tv) {
+      cinema.focus({ preventScroll: true });
+      drawer();
+    } else if (session.drawer) drawer();
     else if (cinema.classList.contains('owide')) expand(false);
     else exit();
   }
@@ -960,12 +977,24 @@ const Online = (() => {
       if ($('#feature')) displaySlide(index);
       scrollTo(0, y);
       const act = s.prior?.dataset.act;
+      Experience.restoreRail(act);
       if (act && /^[a-z0-9:-]+$/i.test(act)) focusAt($('[data-act="' + act + '"]'));
     } else if (repaint) focusAt(s.prior, true);
-    if (repaint && s.fromDetails && s.content.kind === 'tv') showDetails(s.item);
+    if (repaint && s.fromDetails && s.content.kind === 'tv') {
+      detail = s.item;
+      Library.details(s.item, s.content);
+    }
   }
   function key(e) {
     if (session.drawer) return false;
+    if (tv && document.activeElement?.closest('.playerMenu')) {
+      if (e.key === 'Enter') return false;
+      if (e.key.startsWith('Arrow')) {
+        e.preventDefault();
+        cinema.focus({ preventScroll: true });
+        return true;
+      }
+    }
     if (['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
       e.preventDefault();
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') drawer();

@@ -26,6 +26,7 @@ const IPTV = (() => {
   const labels = ['Telugu', 'India', 'English'];
   const groupDefs = [
     { key: 'fav', label: 'Favourites' },
+    { key: 'recent', label: 'Recent' },
     { key: '0', label: 'Telugu' },
     { key: '1', label: 'India' },
     { key: '2', label: 'English' },
@@ -189,12 +190,13 @@ const IPTV = (() => {
     term = pendingTerm.trim().toLowerCase();
     pendingTerm = '';
     selectedGenre = '';
-    category = pendingCat || (term ? 'all' : favorites().length ? 'fav' : 'all');
+    category = pendingCat || (term ? 'all' : favorites().length ? 'fav' : '0');
     pendingCat = '';
     counts = labels.map(() => per);
     paint();
     if ($('#channelSearch') && term) $('#channelSearch').value = term;
     ensureLoaded();
+    if (tv) focusAt($('#groups .chosen'), true);
   }
   function openWithQuery(q = '') {
     pendingTerm = String(q || '').trim();
@@ -208,7 +210,7 @@ const IPTV = (() => {
   }
   function homePicks(max = 10) {
     if (!all.length) return [];
-    const byId = new Map(all.map((x) => [x.id, x]));
+    const byId = { get: (id) => all[positions.get(id)] };
     const picks = [];
     const seen = new Set();
     const push = (x) => {
@@ -225,18 +227,12 @@ const IPTV = (() => {
     const telugu = all.filter((x) => x.g === 0 && x.urls.length);
     const matchName = (needle) => {
       const n = needle.toLowerCase().replace(/\s+/g, '');
-      const exact = telugu.find(
-        (x) => x.name.toLowerCase().replace(/\s+/g, '') === n && !seen.has(x.id),
-      );
+      const exact = telugu.find((x) => x.name.toLowerCase().replace(/\s+/g, '') === n && !seen.has(x.id));
       if (exact) return exact;
-      if (needle === 'inews')
-        return telugu.find((x) => /\bi\s*news\b/i.test(x.name) && !seen.has(x.id));
+      if (needle === 'inews') return telugu.find((x) => /\bi\s*news\b/i.test(x.name) && !seen.has(x.id));
       if (needle === 'etv hd')
-        return telugu.find(
-          (x) => /\betv\s*(telugu\s*)?hd\b/i.test(x.name) && !seen.has(x.id),
-        );
-      if (needle === 'ntv')
-        return telugu.find((x) => /\bntv\b/i.test(x.name) && !seen.has(x.id));
+        return telugu.find((x) => /\betv\s*(telugu\s*)?hd\b/i.test(x.name) && !seen.has(x.id));
+      if (needle === 'ntv') return telugu.find((x) => /\bntv\b/i.test(x.name) && !seen.has(x.id));
       return telugu.find((x) => x.name.toLowerCase().includes(needle) && !seen.has(x.id));
     };
     for (const needle of HOME_DEFAULTS) {
@@ -264,10 +260,12 @@ const IPTV = (() => {
               .join('')
               .toUpperCase();
             return (
-              '<button type="button" data-act="ch:telugu" class="tile homeChCard' +
+              '<button type="button" data-act="ch:home' +
+              esc(encodeURIComponent(x.id)) +
+              '" class="tile homeChCard' +
               (fav ? ' isFav' : '') +
               '" aria-label="' +
-              esc(x.name + ' · Open Telugu IPTV') +
+              esc('Play ' + x.name) +
               '"><span class="stationArt"><span>' +
               esc(initials) +
               '</span>' +
@@ -285,10 +283,12 @@ const IPTV = (() => {
             );
           })
           .join('')
-      : '<button type="button" data-act="ch:telugu" class="tile homeChCard"><span class="stationArt"><span>TV</span><i class="liveChip">LIVE</i></span><b>Telugu Live TV</b><small>Open IPTV channels</small></button>';
+      : '<div class="homePending">' +
+        (busy || shelfRequest ? 'Loading live channels…' : 'No channels loaded yet') +
+        '</div>';
     return (
       '<section class="shelf homeIptv"><div class="rowhead"><h2>Live TV · Telugu</h2>' +
-      btn('ch:telugu', 'All Telugu' + icon('next'), 'textbtn homeSeeAll') +
+      btn('ch:telugu', 'Open' + icon('next'), 'textbtn homeSeeAll') +
       '</div><div class="rail wides">' +
       body +
       '</div></section>'
@@ -296,7 +296,18 @@ const IPTV = (() => {
   }
   function refreshHomeShelf() {
     const el = $('#homeIptvShelf');
-    if (el && page === 'home') el.innerHTML = homeShelfHTML();
+    if (el && page === 'home') {
+      const before = el.contains(document.activeElement) ? document.activeElement.dataset.act : null;
+      const offset = el.querySelector('.rail')?.scrollLeft || 0;
+      el.innerHTML = homeShelfHTML();
+      el.querySelector('.rail').scrollLeft = offset;
+      if (before && !state && !overlay)
+        focusAt(
+          [...el.querySelectorAll('button')].find((b) => b.dataset.act === before) ||
+            el.querySelector('button'),
+          true,
+        );
+    }
   }
   function stopPreview() {
     if (!preview) return;
@@ -330,7 +341,7 @@ const IPTV = (() => {
       frame.onload = () => {
         if (preview === s)
           frame.contentWindow?.postMessage(
-            { type: 'iptv', cmd: 'open', urls: x.urls, muted: true },
+            { type: 'iptv', cmd: 'open', urls: x.urls, muted: true, lite: profile.low, native: tv },
             location.origin,
           );
       };
@@ -344,11 +355,118 @@ const IPTV = (() => {
     }, 3000);
     s.auto = setTimeout(() => {
       if (preview !== s || !tv || page !== 'iptv' || state || overlay || document.hidden) return;
+      if (!button.isConnected || button !== document.activeElement) return stopPreview();
       stopPreview();
       launch(x);
     }, 10000);
   }
-  function ensureLoaded() {
+  // An IndexedDB snapshot is never trusted as a list of playback URLs.
+  // Drop signed/temporary URLs and re-validate the rest before any use.
+  const positions = new Map();
+  function install(rows) {
+    all = rows;
+    positions.clear();
+    rows.forEach((x, n) => positions.set(x.id, n));
+  }
+  async function snapshot(rows) {
+    if (!window.indexedDB) return;
+    return new Promise((resolve) => {
+      const db = indexedDB.open('ott-channels', 1);
+      db.onupgradeneeded = () => db.result.createObjectStore('public');
+      db.onerror = db.onblocked = () => resolve();
+      db.onsuccess = () => {
+        try {
+          const tx = db.result.transaction('public', rows ? 'readwrite' : 'readonly');
+          const store = tx.objectStore('public');
+          const req = rows
+            ? store.put(
+                {
+                  at: last,
+                  rows: rows
+                    .map((x) => ({
+                      id: x.id,
+                      g: x.g,
+                      name: x.name,
+                      group: x.group,
+                      quality: x.quality,
+                      geo: x.geo,
+                      logo: x.logo.includes('?') ? '' : x.logo,
+                      urls: x.urls.filter((u) => !u.includes('?')),
+                    }))
+                    .filter((x) => x.urls.length),
+                },
+                'stations',
+              )
+            : store.get('stations');
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = tx.onabort = () => resolve();
+          db.result.close();
+        } catch {
+          db.result.close();
+          resolve();
+        }
+      };
+    });
+  }
+  // A fresh Lite Home only needs the Telugu shelf. Search and the full
+  // channel browser request the complete playlists, including backups.
+  let restoring,
+    shelfRequest,
+    shelfAt = 0,
+    shelfRows = [];
+  async function loadHome() {
+    if (!profile?.low || busy || (all.length && Date.now() - last < 600000)) return ensureLoaded();
+    if (shelfRequest) return shelfRequest;
+    if (all.length && Date.now() - shelfAt < 600000 && favorites().every((id) => positions.has(id))) return;
+    const generation = run;
+    shelfRequest = (async () => {
+      try {
+        const rows = await fetchPlaylist('https://iptv-org.github.io/iptv/' + lists[1] + '.m3u', 8000);
+        if (run !== generation || !profile) return;
+        shelfRows = rows;
+        shelfAt = Date.now();
+        const fast = join([[], rows, [], []]);
+        if (!fast.some((x) => x.urls.length)) throw Error();
+        const fresh = new Set(fast.map((x) => x.id));
+        install([...fast, ...all.filter((x) => !fresh.has(x.id))]);
+        refreshHomeShelf();
+        if (favorites().some((id) => !positions.has(id))) return ensureLoaded();
+      } catch {
+        if (page === 'home' && profile && run === generation) return ensureLoaded();
+      } finally {
+        shelfRequest = null;
+      }
+    })();
+    refreshHomeShelf();
+    return shelfRequest;
+  }
+  async function ensureLoaded() {
+    if (!restoring)
+      restoring = Promise.race([snapshot(), new Promise((done) => setTimeout(done, 300))])
+        .then((data) => {
+          if (!all.length && Array.isArray(data?.rows) && Date.now() - data.at < 86400000) {
+            const rows = data.rows.filter(
+              (x) =>
+                x &&
+                typeof x.id === 'string' &&
+                typeof x.name === 'string' &&
+                typeof x.group === 'string' &&
+                [0, 1, 2].includes(x.g) &&
+                Array.isArray(x.urls) &&
+                x.urls.length &&
+                x.urls.every(secure) &&
+                (!x.logo || (secure(x.logo) && logos.includes(new URL(x.logo).hostname))),
+            );
+            if (rows.length) {
+              install(rows);
+              refreshHomeShelf();
+              if (page === 'iptv') paint();
+              if (page === 'search') Library.refreshIPTV();
+            }
+          }
+        })
+        .catch(() => {});
+    await restoring;
     if (all.length && Date.now() - last <= 600000) return Promise.resolve(all);
     return update();
   }
@@ -379,17 +497,42 @@ const IPTV = (() => {
     if (page === 'iptv') paint();
     busyPromise = (async () => {
       try {
-        const [primaryResults, backupResults] = await Promise.all([
-          Promise.allSettled(
-            lists.map((path) => fetchPlaylist('https://iptv-org.github.io/iptv/' + path + '.m3u', 16000)),
-          ),
-          Promise.allSettled(
-            backupSources.map(async (s) => ({
-              ...s,
-              items: await fetchPlaylist(s.url, 13000),
-            })),
-          ),
-        ]);
+        const primaryResults = Array(lists.length),
+          backupResults = [];
+        const jobs = [1, 2, 3, 0].map((i) => async () => {
+          try {
+            const value =
+              i === 1 && shelfRows.length && Date.now() - shelfAt < 120000
+                ? shelfRows
+                : await fetchPlaylist('https://iptv-org.github.io/iptv/' + lists[i] + '.m3u', 16000);
+            primaryResults[i] = { status: 'fulfilled', value };
+            if (i === 1 && !all.length && run === id && value.length) {
+              install(join([[], value, [], []]));
+              refreshHomeShelf();
+              if (page === 'iptv') paint();
+              if (page === 'search') Library.refreshIPTV();
+            }
+          } catch {
+            primaryResults[i] = { status: 'rejected' };
+          }
+        });
+        backupSources.forEach((source, i) =>
+          jobs.push(async () => {
+            try {
+              backupResults[i] = {
+                status: 'fulfilled',
+                value: { ...source, items: await fetchPlaylist(source.url, 13000) },
+              };
+            } catch {
+              backupResults[i] = { status: 'rejected' };
+            }
+          }),
+        );
+        await Promise.all(
+          Array.from({ length: profile?.low ? 2 : 5 }, async () => {
+            while (jobs.length) await jobs.shift()();
+          }),
+        );
         if (run !== id) return all;
         busy = false;
         busyPromise = null;
@@ -401,8 +544,13 @@ const IPTV = (() => {
           backups,
         );
         if (merged.length) {
-          all = merged;
+          if (partial && all.length) {
+            const ids = new Set(merged.map((x) => x.id));
+            merged.push(...all.filter((x) => !ids.has(x.id)));
+          }
+          install(merged);
           last = Date.now();
+          if (!partial) snapshot(merged).catch(() => {});
         }
         if (page === 'iptv') paint();
         if (page === 'search') Library.refreshIPTV();
@@ -433,25 +581,31 @@ const IPTV = (() => {
     return hay.includes(q);
   }
   function find(rawQuery, limit = 18) {
-    const q = String(rawQuery || '').trim().toLowerCase();
+    const q = String(rawQuery || '')
+      .trim()
+      .toLowerCase();
     if (!q || !all.length) return { items: [], total: 0 };
     const favSet = new Set(favorites());
-    const ranked = all.filter((x) => matchesQuery(x, q)).sort((a, b) => {
-      const fa = Number(!favSet.has(a.id)) - Number(!favSet.has(b.id));
-      if (fa) return fa;
-      const ua = Number(!a.urls.length) - Number(!b.urls.length);
-      if (ua) return ua;
-      const sa = Number(b.name.toLowerCase().startsWith(q)) - Number(a.name.toLowerCase().startsWith(q));
-      if (sa) return sa;
-      return a.g - b.g || a.name.localeCompare(b.name, 'en', { numeric: true });
-    });
+    const ranked = all
+      .filter((x) => matchesQuery(x, q))
+      .sort((a, b) => {
+        const fa = Number(!favSet.has(a.id)) - Number(!favSet.has(b.id));
+        if (fa) return fa;
+        const ua = Number(!a.urls.length) - Number(!b.urls.length);
+        if (ua) return ua;
+        const sa = Number(b.name.toLowerCase().startsWith(q)) - Number(a.name.toLowerCase().startsWith(q));
+        if (sa) return sa;
+        return a.g - b.g || a.name.localeCompare(b.name, 'en', { numeric: true });
+      });
     return { items: ranked.slice(0, limit), total: ranked.length };
   }
   function cardHTML(x, favoritesSet) {
-    const n = all.indexOf(x),
+    const n = positions.get(x.id),
       fav = favoritesSet.has(x.id);
     return (
-      '<div class="stationWrap' +
+      '<div data-channel="' +
+      esc(x.id) +
+      '" class="stationWrap' +
       (fav ? ' isFav' : '') +
       '">' +
       btn(
@@ -511,18 +665,18 @@ const IPTV = (() => {
   function paint() {
     if (!$('#channelRows')) return;
     const active = document.activeElement?.dataset.act;
+    const priorId = document.activeElement?.closest('.stationWrap')?.dataset.channel;
     const original =
       $('#channelRows').contains(document.activeElement) ||
       $('#groups').contains(document.activeElement) ||
       $('#chGenres')?.contains(document.activeElement);
     const favoritesSet = new Set(favorites());
     $('#groups').innerHTML = groupDefs
-      .map((g, i) =>
-        btn('ch:group' + i, esc(g.label), 'chip ' + (category === g.key ? 'chosen' : '')),
-      )
+      .map((g, i) => btn('ch:group' + i, esc(g.label), 'chip ' + (category === g.key ? 'chosen' : '')))
       .join('');
     const inTab = (x) =>
       category === 'all' ||
+      (category === 'recent' && profile.lastChannels?.includes(x.id)) ||
       (category === 'fav' && favoritesSet.has(x.id)) ||
       String(x.g) === category;
     const tabItems = all.filter((x) => inTab(x) && matchesQuery(x, term));
@@ -543,9 +697,7 @@ const IPTV = (() => {
       gHolder.innerHTML = genreList.length
         ? btn('ch:genre0', 'All genres', 'chip ' + (!selectedGenre ? 'chosen' : '')) +
           genreList
-            .map((g, i) =>
-              btn('ch:genre' + (i + 1), esc(g), 'chip ' + (selectedGenre === g ? 'chosen' : '')),
-            )
+            .map((g, i) => btn('ch:genre' + (i + 1), esc(g), 'chip ' + (selectedGenre === g ? 'chosen' : '')))
             .join('')
         : '';
     }
@@ -561,15 +713,18 @@ const IPTV = (() => {
         (backupCount ? ' + ' + backupCount + ' backup' + (backupCount === 1 ? '' : 's') : '');
     const sectionHTML = (label, channels, countKey) => {
       if (!channels.length) return '';
-      const ordered = sortFavFirst(channels, favoritesSet);
-      const limit = countKey != null ? counts[countKey] : Math.max(per * 2, ordered.length);
+      const ordered = category === 'recent' ? channels : sortFavFirst(channels, favoritesSet);
+      const limit = countKey != null ? counts[countKey] : ordered.length;
       return (
         '<section><h2>' +
         label +
         ' <small>' +
         ordered.length +
         '</small></h2><div class="chGrid">' +
-        ordered.slice(0, limit).map((x) => cardHTML(x, favoritesSet)).join('') +
+        ordered
+          .slice(0, limit)
+          .map((x) => cardHTML(x, favoritesSet))
+          .join('') +
         '</div>' +
         (countKey != null && ordered.length > limit
           ? pill('ch:more' + countKey, 'More ' + label + ' channels', 'plus', 'moreCh')
@@ -578,10 +733,21 @@ const IPTV = (() => {
       );
     };
     let html = '';
-    if (category === 'fav') {
+    if (category === 'recent') {
+      shown.sort((a, b) => profile.lastChannels.indexOf(a.id) - profile.lastChannels.indexOf(b.id));
+      html = sectionHTML('Recently watched', shown, null);
+    } else if (category === 'fav') {
       html = sectionHTML('Favourites', shown, null);
     } else if (category === 'all') {
-      html = labels.map((label, g) => sectionHTML(label, shown.filter((x) => x.g === g), g)).join('');
+      html = labels
+        .map((label, g) =>
+          sectionHTML(
+            label,
+            shown.filter((x) => x.g === g),
+            g,
+          ),
+        )
+        .join('');
     } else {
       const g = Number(category);
       html = sectionHTML(labels[g], shown, g);
@@ -598,7 +764,11 @@ const IPTV = (() => {
               : 'No matching channels.') +
           '</p>');
     if (original && active && /^ch:\w+$/.test(active))
-      focusAt($('[data-act="' + active + '"]') || $('.station'), true);
+      focusAt(
+        $('[data-act="' + (priorId ? active.replace(/\d+$/, positions.get(priorId)) : active) + '"]') ||
+          $('#groups .chosen'),
+        true,
+      );
   }
   function launch(x) {
     stopPreview();
@@ -624,7 +794,7 @@ const IPTV = (() => {
       '</div>';
     const frame = $('#liveFrame');
     frame.onload = () => {
-      if (s === state) send('open', { urls: x.urls });
+      if (s === state) send('open', { urls: x.urls, lite: profile.low, native: tv });
     };
     cinema.onpointermove = wake;
     cinema.onclick = (e) => {
@@ -655,6 +825,14 @@ const IPTV = (() => {
     )
       return;
     const m = e.data;
+    if (m.playing && !s.recorded && profile.remember) {
+      s.recorded = true;
+      profile.lastChannels = [s.x.id, ...(profile.lastChannels || []).filter((k) => k !== s.x.id)].slice(
+        0,
+        20,
+      );
+      persist();
+    }
     if (m.status) $('#liveStatus').textContent = String(m.status).slice(0, 105);
     if (m.paused != null) s.paused = !!m.paused;
     if (m.muted != null) s.muted = !!m.muted;
@@ -663,6 +841,7 @@ const IPTV = (() => {
     $('[data-act="ch:mute"]').innerHTML = icon(s.muted ? 'mute' : 'volume');
     wake();
   });
+  let returningFromPlayer = false;
   function close(redraw = true) {
     if (!state) return;
     const { timer, prior } = state;
@@ -682,7 +861,18 @@ const IPTV = (() => {
     if (redraw) {
       if (page === 'iptv') paint();
       if (page === 'search') Library.refreshIPTV();
-      focusAt($('[data-act="' + prior?.dataset.act + '"]') || $('.station'), true);
+      if (page === 'home') refreshHomeShelf();
+      const id = prior?.closest('.stationWrap')?.dataset.channel;
+      const target = id && positions.has(id) ? 'ch:watch' + positions.get(id) : prior?.dataset.act;
+      const back = [...root.querySelectorAll('button')].find((b) => b.dataset.act === target);
+      // Back restores the card, but does not start a fresh countdown until the user moves.
+      returningFromPlayer = true;
+      try {
+        if (back || $('.station')) place(back || $('.station'));
+        else focusAt($('#homeIptvShelf button'), true);
+      } finally {
+        returningFromPlayer = false;
+      }
     }
   }
   function control(cmd) {
@@ -707,7 +897,7 @@ const IPTV = (() => {
     }
     if (cmd === 'next' || cmd === 'prev') {
       const candidates = shown.filter((a) => a.urls.length);
-      const i = candidates.indexOf(x);
+      const i = candidates.findIndex((a) => a.id === x.id);
       const prior = state.prior;
       if (candidates.length) {
         launch(candidates[(i + (cmd === 'next' ? 1 : -1) + candidates.length) % candidates.length]);
@@ -725,6 +915,10 @@ const IPTV = (() => {
   }
   function action(v) {
     if (v === 'refresh') return update();
+    if (v.startsWith('home')) {
+      shown = homePicks(10);
+      return launch(shown.find((x) => encodeURIComponent(x.id) === v.slice(4)));
+    }
     if (v === 'telugu') return openTelugu();
     if (v.startsWith('group')) {
       stopPreview();
@@ -778,6 +972,7 @@ const IPTV = (() => {
     if (e.key === 'Enter' && cinema.classList.contains('sleep')) {
       e.preventDefault();
       wake();
+      focusAt($('[data-act="ch:toggle"]'), true);
       return true;
     }
     wake();
@@ -792,7 +987,7 @@ const IPTV = (() => {
   document.addEventListener('focusin', (e) => {
     if (!tv) return;
     const b = e.target?.closest?.('button[data-act^="ch:watch"]');
-    if (b) schedulePreview(b);
+    if (b && !returningFromPlayer) schedulePreview(b);
     else stopPreview();
   });
   document.addEventListener('visibilitychange', () => {
@@ -816,6 +1011,7 @@ const IPTV = (() => {
     parse,
     join,
     ensureLoaded,
+    loadHome,
     find,
     cardHTML,
     openWithQuery,

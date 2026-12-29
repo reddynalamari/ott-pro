@@ -1,0 +1,683 @@
+/* Shared visual system. Focus doesn't change card geometry or scroll offsets. */
+body.inside {
+  background-color: #080d13;
+  color: #f6f8fb;
+}
+body.inside.low {
+  background: linear-gradient(155deg, #101f28 0, #0a1017 55vh, #080b11 110vh);
+}
+.mainbar {
+  z-index: 25;
+  gap: 1.35vw;
+}
+body.scrolled .mainbar {
+  background: #080e16f2;
+  border-bottom: 1px solid #ffffff12;
+}
+.mainbar nav button {
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+body .mainbar nav .active {
+  color: #faffff;
+  background: #ffffff1a;
+  box-shadow: inset 0 0 0 1px #ffffff12;
+}
+.mainbar .tools .round:hover,
+.choice.chosen,
+.chip.chosen,
+.seasonKey.chosen {
+  background: #dffdf8;
+  color: #092525;
+}
+.hero {
+  isolation: isolate;
+  box-shadow: inset 0 0 0 1px #ffffff14;
+}
+body:not(.mobile) #feature:after {
+  background:
+    linear-gradient(90deg, #050a11dc, rgba(5, 10, 18, 0.28) 53%, transparent 78%),
+    linear-gradient(0deg, #060b13cc, transparent 62%);
+}
+.featuretext .actions .primary,
+.detailbody .primary {
+  background: #fafcfc;
+  color: #101820;
+}
+.featuretext .pill:not(.primary) {
+  background: #33404ad4;
+}
+.rowhead h2,
+.search h2,
+.detailbody h2,
+.detailbody h3,
+.iptv h2,
+.sports h2 {
+  font-family: Outfit, Manrope, sans-serif;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.feedline {
+  font-size: 0.77rem;
+  font-variant-numeric: tabular-nums;
+}
+body .feedline {
+  position: static;
+  height: auto;
+  min-height: 1.45rem;
+  margin: 0.45rem 0 0;
+}
+body .feedline + .shelf .rowhead {
+  padding-right: 0;
+}
+body .feedline + .shelf {
+  margin-top: 0.45rem;
+}
+body .feedline .signal {
+  width: 0.48em;
+  height: 0.48em;
+}
+.rail .tile,
+.stationWrap,
+.sportCard,
+.scoreCard {
+  will-change: auto;
+}
+body .rail .top .number,
+body .rail .top:last-child .number {
+  color: #ebf6fb;
+  font-family: Outfit, sans-serif;
+  font-size: 9.4vw;
+  letter-spacing: -0.06em;
+  bottom: 0;
+  line-height: 0.91;
+  text-shadow: 0 4px 18px #0005;
+  font-weight: 800;
+}
+body .rail .top:nth-child(10) .number {
+  font-size: 6.2vw;
+  letter-spacing: -0.11em;
+}
+body.tv .rail .top .number {
+  font-size: 10vw;
+}
+body.tv .rail .top:nth-child(10) .number {
+  font-size: 6.35vw;
+}
+body .rail .top .stillpic {
+  z-index: 1;
+}
+body.tv .rail {
+  padding-block: 1.4rem;
+  margin-block: -0.78rem;
+  scroll-padding-inline: 1rem;
+}
+body.tv .tile:focus,
+body.tv .rail .top:focus {
+  margin: 0;
+  padding: 0;
+}
+body.tv .rail .top:focus {
+  padding-left: 7%;
+}
+body.tv :is(.tile, .scoreCard, .sportCard):focus,
+body.tv .stationWrap:focus-within,
+body.tv.keys :is(.tile, .scoreCard, .sportCard):focus-visible {
+  transform: scale(1.038) !important;
+  box-shadow:
+    0 0 0 0.18rem #fff,
+    0 0 0 0.35rem #10191f,
+    0 12px 24px #0009 !important;
+  background: #172432;
+  outline: none !important;
+  border-radius: var(--card);
+  z-index: 4;
+}
+body.tv .rail .tile:first-child {
+  transform-origin: 6% center;
+}
+body.tv .rail .tile:last-child {
+  transform-origin: 94% center;
+}
+body.tv .tile:focus > b,
+body.tv .tile:focus > small {
+  padding-inline: 0.38em;
+}
+body.tv :is(button, a, input, select):focus,
+body.keys :is(button, a, input, select):focus-visible {
+  outline: 0.18rem solid #fcffff;
+  outline-offset: 0.17rem;
+  scroll-margin-block: 1.4rem;
+  scroll-margin-inline: 0.8rem;
+}
+body.tv .mainbar nav button:focus,
+body.tv .seasonKey:focus,
+body.tv .chip:focus,
+body.tv .quickChoice:focus,
+body.tv .modeChoice:focus {
+  background: #fff;
+  color: #0b1722;
+  outline: 0.2rem solid #51dac7 !important;
+  outline-offset: 0.15rem;
+}
+body.tv .episodeRow:focus {
+  outline: 0.18rem solid #fff !important;
+  outline-offset: -0.18rem;
+  background: #233341 !important;
+  color: white !important;
+}
+body.tv .episodeRow:focus small,
+body.tv .episodeRow:focus .epText > span {
+  color: #e5ecf5;
+}
+body.tv .person:focus {
+  outline: none;
+}
+body.tv .person:focus .avatar,
+body.keys .person:focus-visible .avatar {
+  box-shadow:
+    0 0 0 0.21rem #fff,
+    0 0 0 0.46rem #278578;
+  transform: scale(1.035);
+}
+body.tv .person:focus b {
+  color: white;
+}
+body.low :is(.tile, .sportCard, .scoreCard, .stationWrap, .station, .cover, .hero, .wordmark, .detailpic),
+body.low.tv :is(.tile, .scoreCard, .sportCard):focus,
+body.low.tv .stationWrap:focus-within,
+body.low.tv.keys .tile:focus-visible {
+  transition: none !important;
+  will-change: auto !important;
+  transform: none !important;
+  filter: none !important;
+}
+body.low.tv .tile:focus,
+body.low.tv .stationWrap:focus-within {
+  box-shadow: 0 0 0 0.22rem #fff !important;
+}
+body.low .rail,
+body.low #episodeList {
+  scroll-behavior: auto;
+}
+body.low .rail .tile .stillpic {
+  box-shadow: none;
+}
+body.low .preview i,
+body.low .pulse {
+  animation: none;
+}
+body.low.tv .featuretext p {
+  font-size: 1.04em;
+}
+body.tv .tile small,
+body.tv .station small,
+body.tv .meta,
+body.tv .epText small {
+  font-size: 0.92rem;
+}
+body.tv #app :is(.tile, .chip, .station, .quickChoice) {
+  scroll-margin-top: calc(var(--bar) + 1rem);
+}
+body.tv .mainbar nav button {
+  padding-inline: 0.66em;
+  font-size: 1.01rem;
+}
+body.tv .mainbar .tools {
+  gap: 0.32rem;
+}
+body.tv .mainbar .who {
+  margin-left: 0.4rem;
+}
+body.tv .featuretext {
+  width: 48%;
+}
+body.tv .featuretext h1 {
+  font-size: 2.7em;
+}
+body.tv .featuretext .actions {
+  gap: 0.7rem;
+}
+body.tv .hero .pill {
+  min-height: 2.8rem;
+}
+body.tv .content .rowhead h2 {
+  font-size: 1.47rem;
+}
+body.family .brand:after {
+  content: 'FAMILY';
+  font: 750 0.44em Manrope;
+  letter-spacing: 0.1em;
+  color: #9ceadb;
+  border-left: 1px solid #ffffff40;
+  padding-left: 0.8em;
+  margin-left: 0.5em;
+}
+body.family .mainbar .brand:after {
+  display: none;
+}
+.person.familyProfile small {
+  position: absolute;
+  top: 100%;
+  display: block;
+  inset-inline: -1rem;
+  color: #a1ecdb;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+.people {
+  row-gap: 3rem;
+}
+.familyQuick,
+.performance {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.8rem;
+  margin: 0.5rem 0 1.6rem;
+}
+.quickChoice,
+.modeChoice,
+.familyEmpty {
+  background: linear-gradient(115deg, #1c3640, #122431);
+  border: 1px solid #ffffff21;
+  border-radius: 1rem;
+}
+.quickChoice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  font-weight: 750;
+  font-size: 1.12rem;
+  padding: 1.25rem 0.5rem;
+}
+.quickChoice svg {
+  color: #8befe0;
+  width: 1.32em;
+  height: 1.32em;
+}
+.quickChoice:focus svg {
+  color: inherit;
+}
+.quickChoice:hover,
+.modeChoice:hover {
+  border-color: var(--aqua);
+}
+.performance {
+  grid-template-columns: 1fr 1fr;
+}
+.modeChoice {
+  padding: 1.1rem;
+  text-align: left;
+}
+.modeChoice b,
+.modeChoice small {
+  display: block;
+}
+.modeChoice small {
+  font-size: 0.87em;
+  margin-top: 0.3em;
+  color: inherit;
+  opacity: 0.85;
+}
+.modeChoice.chosen {
+  border-color: var(--aqua);
+  box-shadow: 0 0 0 1px var(--aqua);
+}
+.modeChoice.chosen b:after {
+  content: '  ✓';
+  color: #59ac9f;
+}
+.familyEmpty {
+  padding: 1.4rem 1.7rem;
+  max-width: 100%;
+}
+.familyEmpty h2 {
+  margin: 0;
+}
+.familyEmpty p {
+  max-width: 65ch;
+  color: #cee0e9;
+  line-height: 1.5;
+  margin: 0.65rem 0 1rem;
+}
+.homePending {
+  padding: 1rem 0.5rem;
+  color: #b7c9d0;
+}
+.homeSeeAll {
+  font-weight: 750;
+  color: var(--aqua);
+}
+body .homeIptv .homeChCard .stationArt {
+  background: linear-gradient(130deg, #1b2b39, #101720);
+  box-shadow: inset 0 0 0 1px #ffffff16;
+}
+body .homeChCard .stationArt img {
+  object-fit: contain;
+}
+body .searchfield {
+  border-radius: 1.2rem;
+  background: #ffffff0f;
+  box-shadow: inset 0 0 0 1px #ffffff18;
+}
+body .searchfield:focus-within {
+  border-color: #99ebdf;
+  box-shadow: 0 0 0 2px #79dfd94a;
+}
+#searchTypes {
+  margin-block: 1rem;
+}
+#searchTypes .chip {
+  padding: 0.78em 1.4em;
+  font-size: 1rem;
+}
+#searchGenres {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0.4rem;
+}
+#searchGenres .chip {
+  flex-shrink: 0;
+}
+#searchGenres:empty {
+  display: none;
+}
+#episodes {
+  scroll-margin-top: 1rem;
+}
+.seasonLayout {
+  display: grid;
+  grid-template-columns: clamp(7.6rem, 13%, 12rem) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+#season {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 65vh;
+  overflow-y: auto;
+  padding: 0.45rem;
+  scrollbar-width: thin;
+}
+.seasonKey {
+  padding: 1rem 0.2rem;
+  flex-shrink: 0;
+  border-radius: 0.7rem;
+  font-weight: 750;
+  color: #dce7ee;
+  background: #ffffff09;
+  white-space: nowrap;
+}
+.seasonKey:hover {
+  box-shadow: inset 0 0 0 1px var(--aqua);
+}
+#episodeList {
+  position: relative;
+  min-width: 0;
+  max-height: 65vh;
+  overflow-y: auto;
+  padding: 0.4rem;
+  border: 1px solid #ffffff20;
+  scrollbar-width: thin;
+}
+#episodeList .episodeRow {
+  width: 100%;
+  min-width: 0;
+}
+#episodeList .epText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#episodeList .episodeRow.upnext {
+  background: #29505569;
+}
+#episodeList .epText b {
+  font-family: Outfit, Manrope, sans-serif;
+  font-size: 1.09rem;
+}
+#episodeList .episodeRow.future {
+  opacity: 0.64;
+}
+#episodeList .episodeRow small {
+  color: #bcdbdb;
+}
+#trailer {
+  display: inline-flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+#trailer a {
+  font-size: 0.82em;
+  background: transparent;
+  color: #d5e1ea;
+}
+body .detailbody .actions {
+  row-gap: 0.7rem;
+}
+body .dialog.details .story {
+  max-width: 74ch;
+  line-height: 1.6;
+}
+body .dialog.details .reviewBtn {
+  color: #c0f6eb;
+  background: #193d40;
+}
+body.tv .dialog.details .reviewBtn:focus {
+  background: white;
+  color: #111;
+}
+body .dialog.familyReview {
+  width: min(34rem, 94vw);
+  padding: 2.3rem;
+}
+body .dialog.familyReview p {
+  color: #d1d6db;
+  line-height: 1.55;
+}
+body.tv .dialog.familyReview button:focus {
+  outline-color: var(--aqua);
+}
+body .settings .setting,
+body .settings .options {
+  border-color: #ffffff16;
+}
+body.tv .iptv .chip,
+body.tv .sports .chip {
+  font-size: 1rem;
+}
+body.tv .iptv #chStatus {
+  font-size: 0.92rem;
+}
+body.tv #sportsGroups,
+body.tv #groups {
+  padding-block: 0.58rem;
+}
+body.family #sportsStatusBar,
+body.family .cricketBanner {
+  display: none;
+}
+body .playerMenu:focus-within {
+  opacity: 1;
+}
+body :is(.tile, .sportCard, .scoreCard, .stationWrap) {
+  will-change: auto;
+}
+@media (max-width: 1100px) {
+  body:not(.mobile):not(.tv) nav button {
+    padding-inline: 0.56em;
+  }
+}
+@media (max-width: 700px) {
+  .familyQuick {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.48rem;
+  }
+  .quickChoice {
+    font-size: 0.91rem;
+    gap: 0.34rem;
+    padding: 0.88rem 0.2rem;
+    border-radius: 0.72rem;
+  }
+  .familyEmpty {
+    padding: 1rem;
+  }
+  .seasonLayout {
+    grid-template-columns: 3.45rem minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+  #season {
+    padding: 0.32rem;
+  }
+  #season .seasonKey span {
+    display: none;
+  }
+  #season .seasonKey:before {
+    content: 'S';
+  }
+  #episodeList {
+    padding: 0.15rem;
+  }
+  body #episodeList .episodeRow {
+    grid-template-columns: 30% minmax(0, 1fr);
+    gap: 0.6rem;
+    padding: 0.58rem;
+  }
+  #episodeList .episodeRow > svg {
+    display: none;
+  }
+  #episodeList .episodeRow .epText b {
+    font-size: 0.93rem;
+  }
+  #episodeList .episodeRow .epText small {
+    font-size: 0.78rem;
+  }
+  #episodeList .episodeRow .epText > span {
+    grid-column: 1/-1;
+    font-size: 0.77rem;
+    -webkit-line-clamp: 2;
+  }
+  #searchTypes {
+    gap: 0.45rem;
+  }
+  #searchTypes .chip {
+    padding: 0.62em 0.88em;
+    font-size: 0.86rem;
+  }
+  body.mobile .mainbar {
+    position: sticky;
+  }
+  body.mobile .rail .top {
+    flex-basis: 46%;
+    padding-left: 12%;
+  }
+  body.mobile .rail .top .number,
+  body.mobile .rail .top:last-child .number {
+    font-size: 15vw;
+    width: 29%;
+    justify-content: center;
+  }
+  body.mobile .rail .top:nth-child(10) .number {
+    font-size: 10vw;
+  }
+  body.mobile .mainbar .tools {
+    gap: 0.28rem;
+  }
+  body.mobile nav {
+    overflow-x: auto;
+    scrollbar-width: none;
+    justify-content: space-between;
+  }
+  body.mobile nav button {
+    min-width: 13%;
+    flex: 1 0 auto;
+    font-size: clamp(0.58rem, 2.55vw, 0.75rem);
+    padding-inline: 0.26em;
+  }
+  body.mobile nav button svg {
+    width: 1.35rem;
+    height: 1.35rem;
+  }
+  body.mobile .people {
+    row-gap: 2.2rem;
+  }
+  body.mobile .people .person .avatar {
+    width: 5.5rem;
+  }
+  body.mobile .familyQuick + .hero {
+    margin-top: 0;
+  }
+  body.mobile .familyQuick {
+    margin-top: 1rem;
+  }
+  body.mobile .dialog.familyReview {
+    padding: 1.4rem;
+  }
+  body.mobile .epsHeading h2 {
+    font-size: 1.22rem;
+  }
+  body.mobile .epsHeading .chip {
+    font-size: 0.78rem;
+  }
+  body.mobile .familyProfile small {
+    font-size: 0.68rem;
+  }
+  body .performance {
+    grid-template-columns: 1fr;
+  }
+}
+
+body.mobile .content {
+  overflow-x: clip;
+}
+@media (hover: hover) {
+  body.tv.keys .tile:hover:not(:focus) {
+    outline: 0 !important;
+    box-shadow: none !important;
+    transform: none !important;
+  }
+}
+body .dialog > button[data-act='close']:first-child {
+  z-index: 12;
+  pointer-events: auto;
+}
+body .detailpic :is(.cover, h1, .wordmark) {
+  pointer-events: none;
+}
+body.modal .mainbar,
+body.playing .mainbar {
+  z-index: 1;
+}
+body .shade,
+body #cinema:not(:empty) {
+  z-index: 50;
+}
+/* A filter on the sticky header would trap its fixed child navigation bar. */
+body.mobile .mainbar,
+body.mobile.scrolled .mainbar {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  filter: none;
+  background: #090e15;
+}
+body.mobile .mainbar nav {
+  top: auto;
+  bottom: 0;
+}
+body.tv .dialog.details .detailpic {
+  isolation: isolate;
+}
+body.tv #episodes {
+  scroll-margin-top: 4.4rem;
+}
+body .familyReviewHelp p {
+  line-height: 1.55;
+  color: #e2e8ee;
+}
+body.tv .dialog.details {
+  scroll-padding-top: 4rem;
+}

@@ -14,6 +14,10 @@ def row(i,name,date):
 def route(r):
     u=urlparse(r.request.url)
     q=parse_qs(u.query)
+    if u.hostname in ('raw.githubusercontent.com','iptv-org.github.io'):
+        r.fulfill(status=404,headers={'Access-Control-Allow-Origin':'*'});return
+    if u.hostname=='ottpro.example' and u.path=='/config.js':
+        r.fulfill(body="const TMDB_CREDENTIAL='00000000000000000000000000000000',CRICKET_KEY=''",content_type='application/javascript');return
     if u.hostname=='ottpro.example':
         path=(web/u.path.lstrip('/')).resolve()
         if web in path.parents and path.is_file():

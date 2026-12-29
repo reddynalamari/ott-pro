@@ -71,6 +71,7 @@ let sessionToken = '',
   live = [],
   direct = {},
   pending = new Set();
+let profileStoreIntact = true;
 function restore() {
   try {
     // One-time migration from legacy vela.* storage keys.
@@ -81,7 +82,7 @@ function restore() {
       localStorage.setItem('ottpro.offline', localStorage.getItem('vela.offline'));
     }
     const all = JSON.parse(localStorage.getItem('ottpro.1') || '[]');
-    return all.filter(
+    const valid = all.filter(
       (p) =>
         typeof p?.name === 'string' &&
         Array.isArray(p.langs) &&
@@ -91,13 +92,20 @@ function restore() {
         Array.isArray(p.recent) &&
         Array.isArray(p.history),
     );
+    if (valid.length !== all.length) profileStoreIntact = false;
+    return valid;
   } catch {
+    profileStoreIntact = false;
     return [];
   }
 }
 let profiles = restore(),
   profile = null;
 function persist() {
+  if (!profileStoreIntact) {
+    notify('Could not load all profiles. Changes will stay in this session to protect saved data.');
+    return;
+  }
   try {
     localStorage.setItem('ottpro.1', JSON.stringify(profiles));
   } catch {
@@ -134,7 +142,15 @@ function artwork(m, poster = false, big = false) {
   if (sessionToken && /^\/[A-Za-z0-9_-]+\.(jpg|png)$/.test(f))
     return (
       'https://image.tmdb.org/t/p/' +
-      (poster ? 'w342' : big && !mobile && !profile?.low ? 'w1280' : 'w780') +
+      (poster
+        ? profile?.low
+          ? 'w185'
+          : 'w342'
+        : big && !mobile && !profile?.low
+          ? 'w1280'
+          : !big && (mobile || profile?.low)
+            ? 'w500'
+            : 'w780') +
       f
     );
   return 'art/mark.png';
@@ -148,6 +164,7 @@ const keyOf = (m) => (isTV(m) ? 'tv/' : 'movie/') + m.id.slice(1);
 function normalize(r, kind) {
   if (r.adult || !Number.isSafeInteger(r.id) || r.id <= 0 || !['tv', 'movie'].includes(kind)) return null;
   const id = kind[0] + r.id;
+  if (Family.active() && !Family.allowed({ id })) return null;
   const stored = catalogue.get(id);
   const date = String(r.release_date || r.first_air_date || '');
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date));
@@ -253,6 +270,12 @@ function asOTT(m) {
   return m;
 }
 function ranking() {
+  if (Family.active())
+    return Feed.rank(
+      profile.approved
+        .filter((m) => m.ott || m.availability === 'OTT')
+        .map((m) => Feed.decorate(catalogue.get(m.id) || m)),
+    );
   return Feed.rank(
     uniqById(live)
       .filter((m) => m.ott && Feed.available(m))

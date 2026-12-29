@@ -11,6 +11,10 @@ calls=[]
 errors=[]
 def serve(route):
     url=urlparse(route.request.url)
+    if url.hostname in ('raw.githubusercontent.com','iptv-org.github.io'):
+        route.fulfill(status=404,headers={'Access-Control-Allow-Origin':'*'});return
+    if url.hostname=='ottpro.example' and url.path=='/config.js':
+        route.fulfill(body="const TMDB_CREDENTIAL='00000000000000000000000000000000',CRICKET_KEY=''",content_type='application/javascript');return
     if url.hostname=='ottpro.example':
         file=(web/url.path.lstrip('/')).resolve()
         if web in file.parents and file.is_file():

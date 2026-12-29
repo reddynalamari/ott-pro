@@ -18,12 +18,41 @@ const Library = (() => {
       .toLowerCase()
       .replace(/([aeiou])\1+/g, '$1')
       .replace(/[^\p{L}\p{M}\p{N}]+/gu, '');
+  // Allow one typo in a longer word, only as a fallback after exact results.
+  function near(a, b) {
+    if (a.length < 6 || b.length < 6 || Math.abs(a.length - b.length) > 1) return false;
+    if (a.length > b.length) return near(b, a);
+    let i = 0,
+      j = 0,
+      edits = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) {
+        i++;
+        j++;
+        continue;
+      }
+      if (++edits > 1) return false;
+      if (a.length === b.length) i++;
+      j++;
+    }
+    return edits + (b.length - j) + (a.length - i) <= 1;
+  }
   const match = (m, q) =>
     Math.max(
       ...[m.title, m.alternate]
         .map(norm)
         .map((t) =>
-          !t || !q ? 0 : t === q ? 4 : t.startsWith(q) ? 3 : t.includes(q) && q.length >= 3 ? 1 : 0,
+          !t || !q
+            ? 0
+            : t === q
+              ? 4
+              : t.startsWith(q)
+                ? 3
+                : t.includes(q) && q.length >= 3
+                  ? 2
+                  : near(q, t)
+                    ? 1
+                    : 0,
         ),
     );
   const image = (path, w = 'w300') =>
@@ -51,65 +80,74 @@ const Library = (() => {
       );
     } catch {}
   }
-  function startTrailer(key, seq) {
+  function startTrailer(key, seq, requested = false) {
     stopTrailer();
-    if (!/^[\w-]{11}$/.test(key) || profile?.still || document.hidden || seq !== modalSeq) return;
+    if (
+      !/^[\w-]{11}$/.test(key) ||
+      (!requested && (profile?.still || profile?.low)) ||
+      document.hidden ||
+      seq !== modalSeq
+    )
+      return;
     const hero = $('.detailpic');
     if (!hero) return;
     const s = (trailerState = { key, seq, muted: false, vol: 0, frame: null, controls: null });
-    s.delay = setTimeout(() => {
-      if (trailerState !== s || seq !== modalSeq || document.hidden || !$('.detailpic')) return;
-      const frame = document.createElement('iframe');
-      frame.className = 'detailTrailer';
-      frame.title = 'Trailer preview';
-      frame.tabIndex = -1;
-      frame.setAttribute('aria-hidden', 'true');
-      frame.allow = 'autoplay; encrypted-media; picture-in-picture';
-      frame.referrerPolicy = 'strict-origin-when-cross-origin';
-      const params = new URLSearchParams({
-        autoplay: '1',
-        mute: '1',
-        enablejsapi: '1',
-        controls: '0',
-        rel: '0',
-        modestbranding: '1',
-        playsinline: '1',
-        loop: '1',
-        playlist: key,
-        iv_load_policy: '3',
-        origin: location.origin,
-      });
-      frame.src = 'https://www.youtube-nocookie.com/embed/' + key + '?' + params.toString();
-      const controls = document.createElement('div');
-      controls.className = 'trailerControls';
-      controls.innerHTML =
-        tool('lib:trailermute', 'volume', 'Mute or unmute trailer') +
-        tool('lib:trailerstop', 'x', 'Close trailer');
-      s.frame = frame;
-      s.controls = controls;
-      frame.addEventListener('load', () => {
-        if (trailerState !== s) return;
-        hero.classList.add('hasTrailer');
-        // Slow smooth audio fade-in from 0 to 85 over ~4.25s.
-        setTimeout(() => {
-          if (trailerState !== s || s.muted) return;
-          ytCmd(frame, 'setVolume', [0]);
-          ytCmd(frame, 'unMute', []);
-          ytCmd(frame, 'playVideo', []);
-          s.fade = setInterval(() => {
-            if (trailerState !== s || s.muted || document.hidden) {
-              clearInterval(s.fade);
-              return;
-            }
-            s.vol = Math.min(85, s.vol + 5);
-            ytCmd(frame, 'setVolume', [s.vol]);
-            if (s.vol >= 85) clearInterval(s.fade);
-          }, 250);
-        }, 700);
-      });
-      hero.insertBefore(frame, hero.querySelector('.wordmark, h1'));
-      hero.append(controls);
-    }, 2000);
+    s.delay = setTimeout(
+      () => {
+        if (trailerState !== s || seq !== modalSeq || document.hidden || !$('.detailpic')) return;
+        const frame = document.createElement('iframe');
+        frame.className = 'detailTrailer';
+        frame.title = 'Trailer preview';
+        frame.tabIndex = -1;
+        frame.setAttribute('aria-hidden', 'true');
+        frame.allow = 'autoplay; encrypted-media; picture-in-picture';
+        frame.referrerPolicy = 'strict-origin-when-cross-origin';
+        const params = new URLSearchParams({
+          autoplay: '1',
+          mute: '1',
+          enablejsapi: '1',
+          controls: '0',
+          rel: '0',
+          modestbranding: '1',
+          playsinline: '1',
+          loop: '1',
+          playlist: key,
+          iv_load_policy: '3',
+          origin: location.origin,
+        });
+        frame.src = 'https://www.youtube-nocookie.com/embed/' + key + '?' + params.toString();
+        const controls = document.createElement('div');
+        controls.className = 'trailerControls';
+        controls.innerHTML =
+          tool('lib:trailermute', 'volume', 'Mute or unmute trailer') +
+          tool('lib:trailerstop', 'x', 'Close trailer');
+        s.frame = frame;
+        s.controls = controls;
+        frame.addEventListener('load', () => {
+          if (trailerState !== s) return;
+          hero.classList.add('hasTrailer');
+          // Slow smooth audio fade-in from 0 to 85 over ~4.25s.
+          setTimeout(() => {
+            if (trailerState !== s || s.muted) return;
+            ytCmd(frame, 'setVolume', [0]);
+            ytCmd(frame, 'unMute', []);
+            ytCmd(frame, 'playVideo', []);
+            s.fade = setInterval(() => {
+              if (trailerState !== s || s.muted || document.hidden) {
+                clearInterval(s.fade);
+                return;
+              }
+              s.vol = Math.min(85, s.vol + 5);
+              ytCmd(frame, 'setVolume', [s.vol]);
+              if (s.vol >= 85) clearInterval(s.fade);
+            }, 250);
+          }, 700);
+        });
+        hero.insertBefore(frame, hero.querySelector('.wordmark, h1'));
+        hero.append(controls);
+      },
+      requested ? 0 : 2000,
+    );
   }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stopTrailer();
@@ -125,8 +163,7 @@ const Library = (() => {
       .sort();
     const past = cinemas.filter((x) => x <= today()).pop();
     if ((m.date && m.date > today()) || (!past && cinemas[0] > today())) return 'Upcoming';
-    if (dates.some((x) => x.type === 4 && x.release_date?.slice(0, 10) <= today()))
-      return 'Digital release';
+    if (dates.some((x) => x.type === 4 && x.release_date?.slice(0, 10) <= today())) return 'Digital release';
     if (past && Date.parse(today()) - Date.parse(past) <= 60 * 86400000) return 'In cinemas';
     if (m.ott) return 'OTT';
     return 'OTT unconfirmed';
@@ -163,7 +200,7 @@ const Library = (() => {
   function refreshIPTV() {
     const holder = $('#iptvSearchResults');
     if (!holder || page !== 'search') return;
-    const term = query.trim();
+    const term = ['all', 'channel'].includes(Experience.kind) ? query.trim() : '';
     if (!term || /^tt\d{5,12}$/i.test(term)) {
       holder.innerHTML = '';
       return;
@@ -199,27 +236,53 @@ const Library = (() => {
     const holder = $('#searchGenres');
     if (!holder || page !== 'search') return;
     holder.innerHTML = ['', ...interests]
-      .map((g) =>
-        btn('lib:sgenre:' + g, esc(g || 'All genres'), 'chip ' + (genre === g ? 'chosen' : '')),
-      )
+      .map((g) => btn('lib:sgenre:' + g, esc(g || 'All genres'), 'chip ' + (genre === g ? 'chosen' : '')))
       .join('');
   }
   function search() {
     clearTimeout(searchTimer);
     drawGenres();
-    const term = query.trim(),
-      q = norm(term),
+    const raw = query.trim();
+    const year = raw.match(/\s+((?:19|20)\d{2})$/)?.[1];
+    const term = year ? raw.slice(0, -4).trim() : raw;
+    const kind = Experience.kind;
+    const people = kind === 'people',
+      channels = kind === 'channel';
+    const q = norm(term),
       selectedGenre = genre,
       id = ++searchSeq;
     const imdb = /^tt\d{5,12}$/i.test(term);
-    const matchesSelectedGenre = (m) => !selectedGenre || matchesGenre(m, selectedGenre);
+    const matchesSelectedGenre = (m) =>
+      Family.allowed(m) &&
+      (!year || m.year === year) &&
+      (kind !== 'movie' || !isTV(m)) &&
+      (kind !== 'tv' || isTV(m)) &&
+      (!selectedGenre || matchesGenre(m, selectedGenre));
     const local = term
-      ? uniqById([...ranking(), ...profile.saved, ...profile.history.map((h) => h.item)]).filter(
-          (m) => (imdb ? m.imdbId === q : match(m, q)) && matchesSelectedGenre(m),
-        )
-      : ranking().filter(matchesSelectedGenre).slice(0, selectedGenre ? 32 : 16);
+      ? uniqById([
+          ...ranking(),
+          ...(Family.active() ? profile.approved : []),
+          ...profile.saved,
+          ...profile.history.map((h) => h.item),
+        ]).filter((m) => (imdb ? m.imdbId === q : match(m, q)) && matchesSelectedGenre(m))
+      : ranking()
+          .filter(matchesSelectedGenre)
+          .slice(0, selectedGenre ? 32 : 16);
     function draw(items, note = '') {
       if (page !== 'search' || id !== searchSeq) return;
+      if (channels) {
+        $('#results').innerHTML = '<div id="iptvSearchResults"></div>';
+        refreshIPTV();
+        if (!$('#iptvSearchResults').childElementCount)
+          $('#iptvSearchResults').innerHTML = term
+            ? '<p class="empty">No matching channels.</p>'
+            : pill('go:iptv', 'Browse live TV', 'iptv', 'primary');
+        return;
+      }
+      if (people && !term) {
+        $('#results').innerHTML = '<p class="empty">Enter an actor or director’s name.</p>';
+        return;
+      }
       const was = document.activeElement?.dataset.act;
       $('#results').innerHTML =
         '<h2>' +
@@ -227,7 +290,9 @@ const Library = (() => {
           ? 'Search results' + (selectedGenre ? ' · ' + esc(selectedGenre) : '')
           : selectedGenre
             ? esc(selectedGenre) + ' in India'
-            : 'Streaming in India') +
+            : Family.active()
+              ? 'Family library'
+              : 'Streaming in India') +
         '</h2>' +
         (note ? '<small class="lookup" role="status">' + esc(note) + '</small>' : '') +
         (!items.length && note ? '' : grid(items)) +
@@ -236,12 +301,32 @@ const Library = (() => {
       if (!overlay && was?.startsWith('details:')) focusAt($('#results [data-act="' + was + '"]'), true);
     }
     if (!sessionToken) for (const m of local) if (!m.availability && !m.ott) m.availability = 'Saved';
-    draw(local, q && sessionToken ? 'Searching…' : '');
-    if (term && !imdb && !IPTV.loadedCount()) IPTV.ensureLoaded();
-    if (!term || !sessionToken || !q) return;
+    draw(people ? [] : local, q && sessionToken && !Family.active() ? 'Searching…' : '');
+    if (term && !imdb && ['all', 'channel'].includes(kind)) IPTV.ensureLoaded();
+    if (!term || !sessionToken || !q || channels || Family.active()) return;
     searchTimer = setTimeout(async () => {
       try {
         let items = [];
+        if (people) {
+          const data = await api('search/person', { query: term, include_adult: 'false' });
+          if (id !== searchSeq) return;
+          const person =
+            data.results?.find((p) => !p.adult && norm(p.name) === q) ||
+            data.results?.find((p) => !p.adult && norm(p.name).startsWith(q));
+          if (!person || !Number.isSafeInteger(person.id)) return draw([], 'No matching person found.');
+          const credits = await api('person/' + person.id + '/combined_credits');
+          if (id !== searchSeq) return;
+          items = uniqById(
+            [...(credits.cast || []), ...(credits.crew || []).filter((x) => x.job === 'Director')].map((x) =>
+              normalize(x, x.media_type),
+            ),
+          )
+            .filter(matchesSelectedGenre)
+            .sort((a, b) => b.popularity - a.popularity)
+            .slice(0, 36);
+          draw(items, 'Featuring or directed by ' + person.name);
+          return availability(items, id);
+        }
         if (imdb) {
           const d = await api('find/' + q, { external_source: 'imdb_id' });
           if (id !== searchSeq) return;
@@ -254,7 +339,7 @@ const Library = (() => {
           if (short !== term) variants.push(short);
           const req = await Promise.allSettled(
             variants.flatMap((t) =>
-              ['movie', 'tv'].map(async (kind) => {
+              (['movie', 'tv'].includes(kind) ? [kind] : ['movie', 'tv']).map(async (kind) => {
                 const res = await api('search/' + kind, { query: t, include_adult: 'false' });
                 return { kind, rows: res.results };
               }),
@@ -277,12 +362,17 @@ const Library = (() => {
               Number(!!(b.back || b.poster)) - Number(!!(a.back || a.poster)) ||
               (b.popularity || 0) - (a.popularity || 0),
           );
+        if (!imdb && items.some((m) => match(m, q) > 1)) items = items.filter((m) => match(m, q) > 1);
         const starts = items.filter((m) => match(m, q) >= 3);
         if (!imdb && starts.length >= 2 && starts.length < items.length) {
           draw(starts);
           availability(starts, id);
           const extra = $('#iptvSearchResults');
-          const moreBtn = pill('lib:other', 'Show ' + (items.length - starts.length) + ' more title matches', 'plus');
+          const moreBtn = pill(
+            'lib:other',
+            'Show ' + (items.length - starts.length) + ' more title matches',
+            'plus',
+          );
           if (extra) extra.insertAdjacentHTML('beforebegin', moreBtn);
           else $('#results').insertAdjacentHTML('beforeend', moreBtn);
           expandSearch = () => {
@@ -299,7 +389,12 @@ const Library = (() => {
           availability(items, id);
         }
       } catch {
-        draw(local, 'Live search unavailable. Showing saved matches.');
+        draw(
+          people ? [] : local,
+          people
+            ? 'People search unavailable. Try again.'
+            : 'Live search unavailable. Showing saved matches.',
+        );
       }
     }, 320);
   }
@@ -349,7 +444,8 @@ const Library = (() => {
       )
     );
   }
-  function details(m) {
+  function details(m, restore = null) {
+    if (!Family.allowed(m)) return;
     const tmdb = /^[mt]\d+$/.test(m.id),
       videos = streams(m),
       h = profile.history.find((x) => x.item.id === m.id && x.online);
@@ -370,7 +466,9 @@ const Library = (() => {
         (m === sample ? '' : '<span id="mainAction">' + mainAction(m) + '</span>') +
         '<span id="savebox">' +
         saveBtn(m) +
-        '</span><span id="trailer">' +
+        '</span>' +
+        Family.button(m) +
+        '<span id="trailer">' +
         trailerLink(m.trailer) +
         '</span></div>' +
         (m === sample ? '' : '<div id="tracks"></div><div id="probe"></div><div id="spoken"></div>') +
@@ -383,19 +481,27 @@ const Library = (() => {
             (tmdb
               ? outside('https://www.themoviedb.org/' + keyOf(m) + '/watch?locale=IN', 'Where to watch')
               : '') +
-            pill('link', 'Play my copy', 'play') +
+            (Family.active() ? '' : pill('link', 'Play my copy', 'play')) +
             '</div><small>' +
             esc(selected) +
             ' is an external player. It may show ads and use its own storage.</small>') +
         '</div>',
     );
     const seq = modalSeq;
-    current = { m, seq, s: h?.online.season ?? 1, e: h?.online.episode ?? 1, h, selected };
+    current = {
+      m,
+      seq,
+      s: restore?.season ?? h?.online.season ?? 1,
+      e: restore?.episode ?? h?.online.episode ?? 1,
+      h,
+      selected,
+      restoreFocus: !!restore,
+    };
+    if (restore) $('#mainAction').innerHTML = mainAction(m, current.s, current.e);
     if (!tmdb || !sessionToken) return;
     if (!unavailable(m)) probe(false);
     api(keyOf(m), {
-      append_to_response:
-        'watch/providers,videos,credits,external_ids' + (!isTV(m) ? ',release_dates' : ''),
+      append_to_response: 'watch/providers,videos,credits,external_ids' + (!isTV(m) ? ',release_dates' : ''),
     })
       .then((d) => {
         if (seq !== modalSeq) return;
@@ -440,7 +546,8 @@ const Library = (() => {
           results.find((x) => x.site === 'YouTube' && x.type === 'Trailer') ||
           results.find((x) => x.site === 'YouTube' && x.type === 'Teaser');
         if (video) {
-          $('#trailer').innerHTML = trailerLink(video.key);
+          current.trailer = video.key;
+          $('#trailer').innerHTML = pill('lib:trailer', 'Trailer', 'play') + trailerLink(video.key);
           startTrailer(video.key, seq);
         }
         const spoken = (d.spoken_languages || []).map((x) => x.english_name || x.name).filter(Boolean);
@@ -516,28 +623,24 @@ const Library = (() => {
               current.e = 1;
               probe();
             }
+            current.seasons = seasons.map((x) => x.season_number);
             $('#episodes').innerHTML =
-              '<div class="epsHeading"><h2>Episodes</h2><select id="season" aria-label="Season">' +
+              '<div class="epsHeading"><h2>Episodes</h2>' +
+              '<button data-act="lib:jump" class="chip">Jump to current</button></div>' +
+              '<div class="seasonLayout"><div id="season" role="group" aria-label="Seasons">' +
               seasons
-                .map(
-                  (x) =>
-                    '<option value="' +
-                    x.season_number +
-                    '" ' +
-                    (x.season_number === current.s ? 'selected' : '') +
-                    '>Season ' +
-                    x.season_number +
-                    '</option>',
+                .map((x) =>
+                  btn(
+                    'lib:season' + x.season_number,
+                    '<span>Season </span>' + x.season_number,
+                    'seasonKey ' + (x.season_number === current.s ? 'chosen' : ''),
+                    'Season ' + x.season_number,
+                  ),
                 )
                 .join('') +
-              '</select></div><div id="episodeList"></div>';
-            $('#season').onchange = (e) => {
-              current.pending = null;
-              current.s = Number(e.target.value);
-              current.e = current.h?.online.season === current.s ? current.h.online.episode || 1 : 1;
-              loadEpisodes();
-              probe();
-            };
+              '</div><div id="episodeList" aria-label="Episodes"></div></div>';
+            const activeSeason = $('.seasonKey.chosen');
+            if (activeSeason) $('#season').scrollTop = activeSeason.offsetTop - $('#season').offsetTop;
             loadEpisodes();
           }
         }
@@ -585,13 +688,16 @@ const Library = (() => {
             const e = x.episode_number,
               url = image(x.still_path) || image(m.back),
               future = x.air_date > today();
-            const watched = h && h.online.season === s && h.online.episode === e;
+            const record = Experience.progress(m.id, s, e);
+            const watched = record || (h && h.online.season === s && h.online.episode === e ? h : null);
             const active = e === current.e;
             const info = [
               future
                 ? 'Airs ' + fmt(x.air_date)
                 : watched
-                  ? 'Resume at ' + clock(h.time)
+                  ? watched.done
+                    ? 'Watched'
+                    : 'Resume at ' + clock(watched.time)
                   : active
                     ? 'Up next'
                     : '',
@@ -603,7 +709,9 @@ const Library = (() => {
             const content =
               '<span class="epthumb">' +
               (url ? '<img loading="lazy" src="' + url + '" alt="">' : icon('tv')) +
-              (watched ? '<i style="width:' + Math.min(100, (100 * h.time) / h.duration) + '%"></i>' : '') +
+              (watched
+                ? '<i style="width:' + Math.min(100, (100 * watched.time) / watched.duration) + '%"></i>'
+                : '') +
               '</span><span class="epText"><b>' +
               e +
               '. ' +
@@ -619,7 +727,12 @@ const Library = (() => {
               : btn('lib:ep' + e, content, 'episodeRow ' + (active ? 'upnext' : ''));
           })
           .join('') || '<p>No published episodes in this season.</p>';
-      list.scrollTop = 0;
+      const next = list.querySelector('button.upnext');
+      list.scrollTop = next ? Math.max(0, next.offsetTop - list.offsetTop - 10) : 0;
+      if (current.restoreFocus) {
+        current.restoreFocus = false;
+        if (!cinema.firstChild) place(next || list.querySelector('button') || $('.seasonKey.chosen'));
+      }
     } catch {
       if (seq === modalSeq && id === seasonSeq)
         list.innerHTML = pill('lib:retry', 'Retry episodes', 'refresh');
@@ -637,7 +750,31 @@ const Library = (() => {
       if (mb) mb.innerHTML = icon(trailerState.muted ? 'mute' : 'volume');
       return;
     }
-    if (v === 'trailerstop') return stopTrailer();
+    if (v === 'trailer' && current?.trailer) {
+      $('.dialog.details').scrollTop = 0;
+      startTrailer(current.trailer, current.seq, true);
+      return;
+    }
+    if (v === 'trailerstop') {
+      stopTrailer();
+      focusAt($('[data-act="lib:trailer"]'));
+      return;
+    }
+    if (v.startsWith('season') && current) {
+      const sn = Number(v.slice(6));
+      if (!current.seasons.includes(sn)) return;
+      current.pending = null;
+      current.s = sn;
+      current.e = current.h?.online.season === sn ? current.h.online.episode || 1 : 1;
+      for (const b of $$('.seasonKey')) {
+        const active = b.dataset.act === 'lib:season' + sn;
+        b.classList.toggle('chosen', active);
+        b.setAttribute('aria-pressed', String(active));
+      }
+      loadEpisodes();
+      probe();
+      return;
+    }
     if (v.startsWith('sgenre:')) {
       genre = v.slice(7);
       search();
@@ -653,6 +790,8 @@ const Library = (() => {
       });
     }
     if (v === 'other') return expandSearch?.();
+    if (v === 'jump')
+      return place($('button.episodeRow.upnext') || $('button.episodeRow') || $('.seasonKey.chosen'));
     if (v === 'retry') return loadEpisodes();
     if (!current || unavailable(detail) || (v !== 'play' && !/^ep\d+$/.test(v))) return;
     const selected = current;
@@ -661,17 +800,10 @@ const Library = (() => {
       selected.pending = null;
       selected.e = ep;
       probe(true);
-      for (const row of $$('.episodeRow'))
-        row.classList.toggle('upnext', row.dataset.act === 'lib:ep' + ep);
-      const playBtn = $('[data-act="lib:play"]');
-      if (playBtn) {
-        playBtn.scrollIntoView({ block: 'center', behavior: profile.still ? 'auto' : 'smooth' });
-        if (tv) focusAt(playBtn, true);
-      }
-      return;
+      for (const row of $$('.episodeRow')) row.classList.toggle('upnext', row.dataset.act === 'lib:ep' + ep);
     }
     const ep = selected.e;
-    if (selected.pending === ep) return;
+    if (selected.pending != null) return;
     selected.pending = ep;
     const button = $('[data-act="lib:play"]');
     if (button) button.textContent = 'Preparing…';

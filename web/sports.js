@@ -71,6 +71,8 @@ const Sports = (() => {
     if (!ms || !Number.isFinite(ms)) return '';
     try {
       return new Date(ms).toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        timeZoneName: 'short',
         day: 'numeric',
         month: 'short',
         hour: '2-digit',
@@ -122,7 +124,8 @@ const Sports = (() => {
         const endMs = s.ends_at ? s.ends_at * 1000 : 0;
         const always = s.always_live === 1;
         const isLive = always || (startMs && startMs <= now && (!endMs || endMs >= now));
-        const cat = always && grp.category === '24/7 Streams' ? '247' : normalizeCat(s.category_name || grp.category);
+        const cat =
+          always && grp.category === '24/7 Streams' ? '247' : normalizeCat(s.category_name || grp.category);
         const label = String(s.name || 'Live event').slice(0, 140);
         const india = cat === 'cricket' && isIndiaMatch(label + ' ' + (s.tag || ''));
         out.push({
@@ -179,7 +182,9 @@ const Sports = (() => {
         out.push({
           id: 'aura:' + (m.id || m.match_id || title),
           title,
-          league: String(m.league_name || grp.category_name || '').toUpperCase().slice(0, 50),
+          league: String(m.league_name || grp.category_name || '')
+            .toUpperCase()
+            .slice(0, 50),
           cat,
           source: 'AURA',
           status,
@@ -278,10 +283,33 @@ const Sports = (() => {
     tool('sp:refresh', 'refresh', 'Refresh sports') +
     '</div></div><div id="sportsGroups" class="chips"></div><div id="sportsStatusBar" class="sportsMeta" role="status"></div><div id="sportsContent"></div>';
 
+  let tick = 0,
+    checking = false;
+  async function refreshScores() {
+    if (page !== 'sports' || state || document.hidden || overlay || busy || checking || !CRICKET_KEY) return;
+    checking = true;
+    try {
+      const latest = await loadCricketScores();
+      if (page === 'sports' && !state && !overlay && JSON.stringify(latest) !== JSON.stringify(scores)) {
+        scores = latest;
+        paint();
+      }
+    } catch {
+    } finally {
+      checking = false;
+    }
+  }
+  function stopClock() {
+    clearInterval(tick);
+    tick = 0;
+  }
   function mount() {
+    stopClock();
+    if (CRICKET_KEY) tick = setInterval(refreshScores, profile.low ? 60000 : 30000);
     term = '';
     category = 'india';
     paint();
+    if (tv) focusAt($('#sportsGroups .chosen'), true);
     if ((!events.length && !scores.length) || Date.now() - last > 90000) update();
   }
   async function update() {
@@ -304,7 +332,7 @@ const Sports = (() => {
         sourceStatus.push({ name: names[idx], ok: false, count: 0 });
       }
     });
-    if (merged.length) events = merged;
+    if (res.slice(0, 3).some((r) => r.status === 'fulfilled')) events = merged;
     if (merged.length || scores.length) last = Date.now();
     if (page === 'sports') paint();
   }
@@ -322,8 +350,8 @@ const Sports = (() => {
       })
       .sort(
         (a, b) =>
-          Number(b.india) - Number(a.india) ||
           (rank[a.status] ?? 9) - (rank[b.status] ?? 9) ||
+          Number(b.india) - Number(a.india) ||
           Number(!a.sources.length) - Number(!b.sources.length) ||
           (a.startMs || 9e15) - (b.startMs || 9e15),
       );
@@ -341,9 +369,9 @@ const Sports = (() => {
       })
       .sort(
         (a, b) =>
-          Number(b.india) - Number(a.india) ||
           (rank[a.status] ?? 9) - (rank[b.status] ?? 9) ||
-          (b.startMs || 0) - (a.startMs || 0),
+          Number(b.india) - Number(a.india) ||
+          (a.status === 'upcoming' ? 1 : -1) * ((a.startMs || 0) - (b.startMs || 0)),
       );
   }
   function scoreCardHTML(m) {
@@ -389,9 +417,21 @@ const Sports = (() => {
   }
   function eventCardHTML(e) {
     const cls =
-      e.status === 'live' ? 'live' : e.status === '24/7' ? 'always' : e.status === 'upcoming' ? 'upcoming' : 'final';
+      e.status === 'live'
+        ? 'live'
+        : e.status === '24/7'
+          ? 'always'
+          : e.status === 'upcoming'
+            ? 'upcoming'
+            : 'final';
     const badgeText =
-      e.status === 'live' ? '● LIVE' : e.status === '24/7' ? '24/7' : e.status === 'upcoming' ? 'UPCOMING' : 'REPLAY';
+      e.status === 'live'
+        ? '● LIVE'
+        : e.status === '24/7'
+          ? '24/7'
+          : e.status === 'upcoming'
+            ? 'UPCOMING'
+            : 'REPLAY';
     return (
       '<button type="button" data-act="sp:watch:' +
       esc(e.id) +
@@ -417,7 +457,11 @@ const Sports = (() => {
       '<b>' +
       esc(e.title) +
       '</b><small>' +
-      esc([e.india ? 'India' : '', e.league, e.startMs ? formatTime(e.startMs) : ''].filter(Boolean).join(' · ')) +
+      esc(
+        [e.india ? 'India' : '', e.league, e.startMs ? formatTime(e.startMs) : '']
+          .filter(Boolean)
+          .join(' · '),
+      ) +
       '</small></button>'
     );
   }
@@ -426,6 +470,7 @@ const Sports = (() => {
       contentEl = $('#sportsContent'),
       statusEl = $('#sportsStatusBar');
     if (!groupsEl || !contentEl) return;
+    const was = document.activeElement?.dataset.act;
     groupsEl.innerHTML = tabDefs
       .map((t) => btn('sp:cat:' + t.key, esc(t.label), 'chip ' + (category === t.key ? 'chosen' : '')))
       .join('');
@@ -451,7 +496,7 @@ const Sports = (() => {
           outside('https://crichd.es/cricket', 'Open CricHD Cricket') +
           '</div>'
         : '';
-    let html = crichdBar;
+    let html = '';
     if (scList.length) {
       html +=
         '<section><h2>' +
@@ -477,11 +522,15 @@ const Sports = (() => {
         ? '<div class="pulse"></div>'
         : '<p class="empty">' +
           (category === 'india'
-            ? 'No live India cricket matches reported right now. Check the Cricket tab or open CricHD Cricket above.'
+            ? 'No India cricket matches listed right now. Choose Cricket for other matches.'
             : 'No matching sports events right now. Tap refresh to check again.') +
           '</p>';
     }
-    contentEl.innerHTML = html;
+    contentEl.innerHTML = html + crichdBar;
+    if (!state && !overlay && was?.startsWith('sp:')) {
+      const node = [...root.querySelectorAll('[data-act]')].find((b) => b.dataset.act === was);
+      focusAt(node || $('#sportsGroups .chosen'), true);
+    }
   }
   function search(v) {
     term = String(v || '');
@@ -490,8 +539,9 @@ const Sports = (() => {
   function launch(ev, sourceIndex = 0) {
     const src = ev?.sources?.[sourceIndex];
     if (!src?.url) return notify('No embed stream available for this event yet.');
+    const prior = state?.prior || document.activeElement;
     if (state) close(false);
-    const s = (state = { ev, sourceIndex, prior: document.activeElement });
+    const s = (state = { ev, sourceIndex, prior });
     root.inert = true;
     document.body.classList.add('playing');
     cinema.className = 'sportsMode';
@@ -517,6 +567,7 @@ const Sports = (() => {
       '</b><small>' +
       esc(ev.source + ' · ' + src.label) +
       '</small></div>' +
+      (tv ? btn('sp:focus', 'Player controls', 'spFeedBtn') : '') +
       feedButtons +
       tool('sp:reload', 'refresh', 'Reload stream') +
       tool('sp:expand', 'expand', 'Full screen') +
@@ -537,7 +588,12 @@ const Sports = (() => {
     cinema.className = '';
     root.inert = false;
     document.body.classList.remove('playing');
-    if (redraw) focusAt(prior, true);
+    if (redraw) {
+      const target = prior?.isConnected
+        ? prior
+        : [...root.querySelectorAll('.sportCard')].find((b) => b.dataset.act === prior?.dataset.act);
+      focusAt(target || $('#sportsGroups .chosen'), true);
+    }
   }
   function expand() {
     const entering = !document.fullscreenElement;
@@ -555,6 +611,7 @@ const Sports = (() => {
   }
   function action(v) {
     if (v === 'refresh') return update();
+    if (v === 'focus' && state) return $('#sportsFrame')?.focus();
     if (v === 'exit') return close();
     if (v === 'expand') return expand();
     if (v === 'reload' && state) return launch(state.ev, state.sourceIndex);
@@ -604,6 +661,7 @@ const Sports = (() => {
   return {
     layout,
     mount,
+    stopClock,
     update,
     search,
     action,

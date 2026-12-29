@@ -138,9 +138,7 @@ const Tracks = (() => {
     const chosen = record?.selected;
     const activePlan = choices[0];
     const activeName = activePlan ? languageName(activePlan) : '';
-    const activeHeights = activeName
-      ? [...(group.get(activeName) || [])].sort((a, b) => b - a)
-      : [];
+    const activeHeights = activeName ? [...(group.get(activeName) || [])].sort((a, b) => b - a) : [];
     const activeQuality =
       record?.selectedQuality != null && activeHeights.includes(record.selectedQuality)
         ? record.selectedQuality
@@ -213,8 +211,7 @@ const Tracks = (() => {
             .join('') +
           '</div></div>'
         : '');
-    if (focus)
-      focusAt(out.querySelector('[data-act="' + focus + '"]') || out.querySelector('button'), true);
+    if (focus) focusAt(out.querySelector('[data-act="' + focus + '"]') || out.querySelector('button'), true);
   }
   function choose(i) {
     if (!menuView) return;
@@ -246,6 +243,7 @@ const Tracks = (() => {
   function start(c) {
     stop();
     if (!$('#tracks') || !sessionToken) return;
+    if (profile.low && plans(c, profile.langs).length) return render(c, 'Recently checked');
     const box = $('#probe');
     if (!box) return;
     const frame = document.createElement('iframe');
@@ -414,8 +412,7 @@ const Tracks = (() => {
       (chosen && m.audios.find((a) => a.label === chosen.label)) ||
       (best?.lang && m.audios.find((a) => code(a) === best.lang)) ||
       bestAudio(m.audios, profile.langs);
-    const wantedQ =
-      best?.targetQuality > 0 ? m.qualities.find((q) => q.height === best.targetQuality) : null;
+    const wantedQ = best?.targetQuality > 0 ? m.qualities.find((q) => q.height === best.targetQuality) : null;
     const hi = wantedQ || m.qualities[0];
     const activeAudioLang = track ? code(track) : best?.lang || s.item?.lang || '';
     const subLang = desiredSubtitle(activeAudioLang, s.item, profile.langs);
